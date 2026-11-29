@@ -184,7 +184,17 @@ read and its citations, stored and sent back like any other block.
    needs the columns.
 3. **Add `steps.web_fetch`** to the app's published translation files (es: «Leí un link», en: «Read a
    link»). The `links.*` config needs nothing: the package's defaults merge under the app's name.
-4. Turn links on for a workspace only once the organization of its API key has web fetch on.
+4. **An app class that extends or builds an engine class by hand** passes the new constructor
+   arguments (the container fills them for the rest):
+   - `AssistantSettingsPresenter`, `AssistantSettingsUpdater` and `AssistantApiKeys` take an
+     `AssistantLinks` (the presenter's `market()` and `central()` now carry `links`; the updater's
+     `updateTenant()` takes an optional `linksEnabled`; saving or removing an own key clears a
+     rejection);
+   - `AssistantTurnRunner` and `AssistantMessageSender` take a `TurnBudget` instead of an
+     `AssistantBudget`; the runner takes an `OutputRequests` instead of an `AssistantExportRequester`
+     and a `LinkReading`;
+   - `AssistantToolCatalog` takes an optional third argument, `coreTools`.
+5. Turn links on for a workspace only once the organization of its API key has web fetch on.
 
 ## Upgrading from 0.1.x
 
