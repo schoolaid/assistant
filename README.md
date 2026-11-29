@@ -50,8 +50,14 @@ in its own service provider:
 | `PlatformGrant` | The platform's switch and budget for a workspace, by id |
 | `GuideScreens` | The panel screens a guide page talks about, as a given person sees them |
 | `Letterhead` | The name and logo on the PDFs the assistant builds |
+| `LinkReading` | Whether this API call declares `web_fetch` (reading the links the person pasted), and what to do when Anthropic rejects it. The engine's `AssistantLinks` answers it from the platform table, per workspace: bind it as it is, or wrap it to warn someone |
+| `TurnBudget` | Which budget a turn spends against. The package binds the engine's `AssistantBudget` (the workspace's cap and the one per person) |
+| `OutputRequests` | Whether the model sees and may ask for charts and files. The package binds the engine's `AssistantExportRequester` (all of them) |
 
-MarketAid's implementations are the reference: `app/Modules/Assistant/Host/` there.
+MarketAid's implementations are the reference: `app/Modules/Assistant/Host/` there. The package
+binds `TurnBudget` and `OutputRequests` itself; an app may bind its own over them. An app that
+registers an audience of its own (`AudienceContracts::register()`) gives it `links` and `budget`
+too, or the runner of that audience throws `LogicException`.
 
 ## Installing it in an app
 
@@ -138,6 +144,47 @@ more it asks the app's `EntitySearch` for at most five per group; with less and 
 offers that conversation's records, newest first. Everything goes through `EntityLabels`, so only
 what the person can see comes out. `GET {prefix}/entities/label` (`refs`, shaped like `mentions`)
 labels the records the panel opens the assistant with.
+
+## Reading links
+
+The assistant can read the links a person pastes with Anthropic's `web_fetch` server tool: Anthropic
+downloads the page inside the same API call (never the app's servers) and the answer brings the
+read and its citations, stored and sent back like any other block.
+
+- **Off by default, per workspace.** The switch is `links_enabled` on the platform table
+  `<name>_tenant_settings`, a row per workspace id. `AssistantLinks::setEnabled($workspaceId, true)`
+  turns it on (and clears a rejection), `false` turns it off; `AssistantLinks::state()` says
+  `{enabled, available, unavailable_at, last_error}` for the current workspace.
+- **What goes in the request.** While `LinkReading::offered()` says yes, every call declares the tool
+  (`links.*` in the config: `web_fetch_20250910`, 3 uses per call, 20,000 tokens of a page's text,
+  citations on) and ends the system prompt with `WebFetchTool::INSTRUCTIONS`, which
+  `tool_descriptions.web_fetch` replaces. `url_sources` lets it open only what the person wrote:
+  neither the URLs in tool results nor those in a page it read. A PDF comes in whole
+  (`max_content_tokens` cuts only text): the monthly cap and the conversation size cap bound it.
+- **The step.** A read is a step of the turn, `steps.web_fetch` in the translations: `error` when
+  the API could not open the link, `pending` while the call is paused.
+- **When Anthropic rejects it** (a 400 that names web fetch: the key's organization turned it off in
+  its console), the call is repeated once without the tool, its instructions and the read blocks
+  of the history, so the turn still answers. `LinkReading::rejected()` is called: `AssistantLinks`
+  marks the row (`links_unavailable_at`, `links_last_error`) and stops offering the tool for
+  `links.retry_after_hours` (24), then tries again. Turning the switch on again clears the mark.
+- **Switching it off** keeps what was read in the history; the API accepts it without the tool.
+
+## Upgrading from 0.3.x
+
+1. **Bind `LinkReading`** in the app's provider before deploying this version: without it the turn
+   runner cannot be built and every turn fails. `AssistantLinks` serves as it is
+   (`$this->app->bind(LinkReading::class, AssistantLinks::class)`). An audience of the app's own
+   gives `links` (and `budget`, a `TurnBudget`) in its overrides, and an `$isEnabled` closure to
+   `register()` so `assistant:resume-stale-turns` picks up its turns.
+2. **Write a migration in the app** with the columns of
+   `database/migrations/2026_11_28_120000_add_links_to_assistant_tenant_settings.php` (or publish it
+   again), on the shared connection. Run it right after the deploy: until it runs, the engine reads
+   the whole row, finds no switch and keeps answering without links. `AssistantLinks::setEnabled()`
+   needs the columns.
+3. **Add `steps.web_fetch`** to the app's published translation files (es: «Leí un link», en: «Read a
+   link»). The `links.*` config needs nothing: the package's defaults merge under the app's name.
+4. Turn links on for a workspace only once the organization of its API key has web fetch on.
 
 ## Upgrading from 0.1.x
 
