@@ -49,6 +49,12 @@ it('carries in both languages the texts of attached records and of the @ search'
     'validation.search_conversation_invalid',
 ]);
 
+it('carries in both languages the step of reading a link', function (string $locale) {
+    $lines = Illuminate\Support\Arr::dot(require dirname(__DIR__, 2)."/resources/lang/{$locale}/assistant.php");
+
+    expect($lines['steps.web_fetch'] ?? null)->toBeString()->not->toBe('')->not->toBe('steps.web_fetch');
+})->with(['es', 'en']);
+
 it('carries every text in both languages', function () {
     $keys = fn (string $locale): array => array_keys(array_filter(
         Illuminate\Support\Arr::dot(require dirname(__DIR__, 2)."/resources/lang/{$locale}/assistant.php"),

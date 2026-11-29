@@ -93,8 +93,26 @@ return [
     'panel_only' => [],
 
     /*
+    | Reading the links a person pastes, with Anthropic's `web_fetch` server tool (WebFetchTool):
+    | Anthropic downloads the page, not the app's servers. It is declared only while the workspace
+    | has it switched on (`tenant_settings.links_enabled`, off by default; AssistantLinks::setEnabled())
+    | and it opens only the URLs the person wrote: neither those in tool results nor those in a page
+    | it read. `max_uses` counts per API call; `max_content_tokens` cuts the text of a page (a PDF
+    | comes in whole). When Anthropic rejects the tool (the key's organization turned web fetch off)
+    | it is not declared for `retry_after_hours`, then tried again.
+    */
+    'links' => [
+        'tool_version' => env('ASSISTANT_LINKS_TOOL_VERSION', 'web_fetch_20250910'),
+        'max_uses' => 3,
+        'max_content_tokens' => 20000,
+        'citations' => true,
+        'retry_after_hours' => 24,
+    ],
+
+    /*
     | How the model reads the engine's own tools, by name: `offer-choices`, `show-chart`,
-    | `export-file`, `export-document`. The engine's descriptions talk about MarketAid (customers,
+    | `export-file`, `export-document`, and `web_fetch` (what it is told about links, at the end of
+    | the system prompt while links are on). The engine's descriptions talk about MarketAid (customers,
     | plans, branch offices, its tools): another app writes its own here, with its records and the
     | names of its reading tools. A tool without an entry keeps the engine's. They are config and
     | not translations because they sit in the cached prefix of every call: the same for everyone.
