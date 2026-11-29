@@ -172,6 +172,9 @@ read and its citations, stored and sent back like any other block.
 
 ## Upgrading from 0.3.x
 
+0.4.0 needs Laravel 12 or 13: the engine's exports use `HasVersion4Uuids`, which Laravel 11 does not
+have.
+
 1. **Bind `LinkReading`** in the app's provider before deploying this version: without it the turn
    runner cannot be built and every turn fails. `AssistantLinks` serves as it is
    (`$this->app->bind(LinkReading::class, AssistantLinks::class)`). An audience of the app's own
