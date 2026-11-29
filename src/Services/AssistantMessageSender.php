@@ -4,6 +4,7 @@ namespace SchoolAid\Assistant\Services;
 
 use SchoolAid\Assistant\Contracts\Instructions;
 use SchoolAid\Assistant\Contracts\PanelScope;
+use SchoolAid\Assistant\Contracts\TurnBudget;
 use SchoolAid\Assistant\Enums\AssistantConfirmationStatusEnum;
 use SchoolAid\Assistant\Enums\AssistantMessageKindEnum;
 use SchoolAid\Assistant\Enums\AssistantTurnStatusEnum;
@@ -73,7 +74,7 @@ class AssistantMessageSender
     public const CHOICE_TEXT = 'Elegí: %s (id %s)';
 
     public function __construct(
-        private readonly AssistantBudget $budget,
+        private readonly TurnBudget $budget,
         private readonly Instructions $instructions,
         private readonly ConversationLimit $limit,
         private readonly AssistantSettings $settings,
@@ -119,7 +120,7 @@ class AssistantMessageSender
      */
     private function openTurn(AssistantConversation $conversation, Authenticatable $user, Closure $message, array $mentions = []): AssistantTurn
     {
-        $this->budget->ensureWithinBudget((int) $user->getKey());
+        $this->budget->ensureCanSend($user);
 
         if ($this->settings->ownKeyRejected()) {
             throw AssistantRequestRefused::apiKeyInvalid();

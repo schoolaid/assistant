@@ -39,8 +39,9 @@ class AssistantToolCatalog
 
     /**
      * @param  list<class-string<Tool>>|null  $toolClasses  null = las del servidor MCP de la app ({@see ToolSource::toolClasses()})
+     * @param  list<string>|null  $coreTools  null = `assistant.core_tools`; una audiencia con su propio núcleo lo pasa aquí
      */
-    public function __construct(private readonly ?array $toolClasses = null, ?ToolSource $source = null)
+    public function __construct(private readonly ?array $toolClasses = null, ?ToolSource $source = null, private readonly ?array $coreTools = null)
     {
         $this->source = $source ?? app(ToolSource::class);
     }
@@ -138,7 +139,7 @@ class AssistantToolCatalog
      */
     public function isCore(string $name): bool
     {
-        return in_array($name, (array) AssistantNaming::config('core_tools', []), true);
+        return in_array($name, $this->coreTools ?? (array) AssistantNaming::config('core_tools', []), true);
     }
 
     /**

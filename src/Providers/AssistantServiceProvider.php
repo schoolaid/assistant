@@ -8,20 +8,25 @@ use SchoolAid\Assistant\Console\EvaluateKnowledgeCommand;
 use SchoolAid\Assistant\Console\IndexKnowledgeCommand;
 use SchoolAid\Assistant\Console\PruneAssistantDataCommand;
 use SchoolAid\Assistant\Console\ResumeStaleTurnsCommand;
+use SchoolAid\Assistant\Contracts\OutputRequests;
+use SchoolAid\Assistant\Contracts\TurnBudget;
 use SchoolAid\Assistant\Http\AssistantRoutes;
 use SchoolAid\Assistant\Knowledge\KnowledgeSearch;
 use SchoolAid\Assistant\Knowledge\MeilisearchKnowledgeIndex;
 use SchoolAid\Assistant\Knowledge\VideoGuideCatalog;
 use SchoolAid\Assistant\Services\Audience\AudienceContracts;
+use SchoolAid\Assistant\Services\Exports\AssistantExportRequester;
 use SchoolAid\Assistant\Services\Tools\AssistantToolBridge;
 use SchoolAid\Assistant\Services\Tools\ToolBridge;
+use SchoolAid\Assistant\Services\Usage\AssistantBudget;
 use SchoolAid\Assistant\Support\AssistantActionEventMark;
 use SchoolAid\Assistant\Support\AssistantNaming;
 
 /**
- * Binds what the engine provides by itself. Everything under `SchoolAid\Assistant\Contracts` is the
- * app's to bind, in its own provider: the engine does not run until every contract has an
- * implementation.
+ * Binds what the engine provides by itself. Everything else under `SchoolAid\Assistant\Contracts` is
+ * the app's to bind, in its own provider: the engine does not run until every contract has an
+ * implementation. The two contracts bound here, `TurnBudget` and `OutputRequests`, are the staff's
+ * own engine classes (as MarketAid binds them); an app may bind its own over them.
  *
  * It also registers the engine's console commands (`assistant:resume-stale-turns`,
  * `assistant:prune`…); the app schedules them.
@@ -43,7 +48,9 @@ class AssistantServiceProvider extends ServiceProvider
      */
     public array $bindings = [
         KnowledgeSearch::class => MeilisearchKnowledgeIndex::class,
+        OutputRequests::class => AssistantExportRequester::class,
         ToolBridge::class => AssistantToolBridge::class,
+        TurnBudget::class => AssistantBudget::class,
     ];
 
     /**

@@ -47,8 +47,14 @@ use stdClass;
  * - Un `tool_use` que quedó sin `tool_result` (el turno falló a medias) recibe uno de error:
  *   sin él, la API rechaza la conversación entera.
  *
- * Los demás `server_tool_use` y los `tool_search_tool_result` de la búsqueda de tools van tal cual:
- * nunca llevan `tool_result` nuestro.
+ * Los demás `server_tool_use`, los `tool_search_tool_result` de la búsqueda de tools y los `web_fetch_tool_result` de
+ * los links leídos ({@see WebFetchTool}) van tal cual: nunca llevan `tool_result` nuestro. Las respuestas que citan un
+ * link guardan sus `citations` en los bloques `text`, también tal cual.
+ *
+ * Solo el reintento de una llamada que la API rechazó por la lectura de links (`$webFetch` en false, ver
+ * {@see AssistantTurnRunner}) los quita: sin el pedido ni el resultado de cada lectura, y sin las `citations` de los
+ * textos, que apuntarían a documentos que ya no van. Si al quitarlos un mensaje queda solo con bloques `thinking`,
+ * tampoco va el mensaje. Lo que el modelo contestó sobre el link queda.
  */
 class ConversationTranscript
 {
@@ -66,11 +72,12 @@ class ConversationTranscript
     private const THINKING_TYPES = ['thinking', 'redacted_thinking'];
 
     /**
-     * Con `$beforeMessageId`, solo lo anterior a ese mensaje: es lo que se le manda al resumidor.
+     * Con `$beforeMessageId`, solo lo anterior a ese mensaje: es lo que se le manda al resumidor. Con `$webFetch` en
+     * false, sin los bloques de los links leídos (ver la doc de la clase).
      *
      * @return list<array{role: string, content: list<array<string, mixed>>}>
      */
-    public function toApiMessages(AssistantConversation $conversation, ?int $beforeMessageId = null): array
+    public function toApiMessages(AssistantConversation $conversation, ?int $beforeMessageId = null, bool $webFetch = true): array
     {
         $summary = $this->summary->latest($conversation, $beforeMessageId);
         $stored = $summary === null ? [] : [['role' => $summary->role, 'content' => $this->storedBlocks($summary->content)]];
@@ -83,6 +90,10 @@ class ConversationTranscript
 
         foreach ($messages as $message) {
             $stored[] = ['role' => $message->role, 'content' => $this->storedBlocks($message->content)];
+        }
+
+        if (! $webFetch) {
+            $stored = array_map(fn (array $message): array => [...$message, 'content' => $this->withoutFetches($message['content'])], $stored);
         }
 
         $messages = $this->mergeNeighbours($this->withoutClosedServerToolUses($this->mergeNeighbours($stored), $beforeMessageId === null));
@@ -152,6 +163,31 @@ class ConversationTranscript
         }
 
         return $messages;
+    }
+
+    /**
+     * Los bloques sin las lecturas de links ni las `citations` de los textos; vacío si solo queda razonamiento.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @return list<array<string, mixed>>
+     */
+    private function withoutFetches(array $blocks): array
+    {
+        $kept = [];
+
+        foreach ($blocks as $block) {
+            if (WebFetchTool::isFetchBlock($block)) {
+                continue;
+            }
+
+            if (($block['type'] ?? null) === 'text') {
+                unset($block['citations']);
+            }
+
+            $kept[] = $block;
+        }
+
+        return count($kept) < count($blocks) && $this->onlyThinking($kept) ? [] : $kept;
     }
 
     /**

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use SchoolAid\Assistant\Models\AssistantConversation;
 use SchoolAid\Assistant\Services\AssistantSchemaCheck;
+use SchoolAid\Assistant\Support\AssistantPlace;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -59,13 +60,33 @@ class PruneAssistantDataCommand extends Command
             }
         }
 
+        $this->prunePlatform($days);
+
         return self::SUCCESS;
+    }
+
+    /**
+     * La pasada por la central, después de los markets y fuera de todos (spec §5.10): sus conversaciones y archivos
+     * viven en la base central. Si el comando corre dentro de un market no hay «fuera» que revisar.
+     */
+    private function prunePlatform(int $days): void
+    {
+        if (! AssistantPlace::isPlatform()) {
+            return;
+        }
+
+        try {
+            $this->prune($days, 'central');
+        } catch (\Throwable $e) {
+            $this->error("Asistente en central: la poda falló: {$e->getMessage()}");
+            Log::error('assistant:prune falló para la central', ['exception' => $e]);
+        }
     }
 
     /**
      * Se mide la inactividad con `updated_at` de la conversación (cada mensaje y turno la tocan) y se
      * usa `forceDelete()` para que las cascadas de las FK borren turnos, mensajes y confirmaciones.
-     * Un tenant sin las tablas del asistente (antes del Job de migraciones) se salta sin error.
+     * Un tenant (o la central) sin las tablas del asistente (antes del Job de migraciones) se salta sin error.
      */
     private function prune(int $days, string $label): void
     {

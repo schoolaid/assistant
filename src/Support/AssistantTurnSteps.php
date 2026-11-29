@@ -8,14 +8,17 @@ use SchoolAid\Assistant\Services\Agent\ExportDocumentTool;
 use SchoolAid\Assistant\Services\Agent\ExportFileTool;
 use SchoolAid\Assistant\Services\Agent\OfferChoicesTool;
 use SchoolAid\Assistant\Services\Agent\ShowChartTool;
+use SchoolAid\Assistant\Services\Agent\WebFetchTool;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Lang;
 
 /**
  * Los pasos ya hechos de un turno, para que el panel los muestre como una línea gris cada uno mientras hace poll (spec,
  * «Flujo de un turno», punto 7; R-P2-10): cada `tool_use` de las respuestas del turno, en orden, con su estado según el
- * `tool_result` que le corresponde. Sin columna propia: sale de los mensajes guardados. Los `server_tool_use` (la
- * búsqueda de tools) no son pasos.
+ * `tool_result` que le corresponde. Sin columna propia: sale de los mensajes guardados. Los `server_tool_use` de la
+ * búsqueda de tools no son pasos; los de la lectura de un link ({@see WebFetchTool}) sí, con su estado según el
+ * `web_fetch_tool_result` que trajo la misma respuesta (`error` si la API no pudo abrirlo, `pending` si todavía no
+ * llegó: una pausa).
  *
  * La etiqueta es por tool, en palabras del staff (`assistant.steps.<tool>`), o «Consulté <tool>» si falta.
  */
@@ -57,8 +60,12 @@ final class AssistantTurnSteps
                     continue;
                 }
 
-                if ($message->role === 'assistant' && ($block['type'] ?? null) === 'tool_use') {
+                if ($message->role === 'assistant' && $this->isStep($block)) {
                     $toolUses[] = ['id' => (string) ($block['id'] ?? ''), 'tool' => (string) ($block['name'] ?? '')];
+                }
+
+                if ($message->role === 'assistant' && ($block['type'] ?? null) === WebFetchTool::RESULT_TYPE) {
+                    $results[(string) ($block['tool_use_id'] ?? '')] = WebFetchTool::isFailedResult($block);
                 }
 
                 if ($message->role === 'user' && ($block['type'] ?? null) === 'tool_result') {
@@ -86,6 +93,16 @@ final class AssistantTurnSteps
         }
 
         return $steps;
+    }
+
+    /**
+     * @param  array<string, mixed>  $block
+     */
+    private function isStep(array $block): bool
+    {
+        $type = $block['type'] ?? null;
+
+        return $type === 'tool_use' || ($type === 'server_tool_use' && ($block['name'] ?? null) === WebFetchTool::NAME);
     }
 
     private function label(string $tool): string

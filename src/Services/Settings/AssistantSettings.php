@@ -10,8 +10,8 @@ use SchoolAid\Assistant\Enums\AssistantLimitEnum;
 use SchoolAid\Assistant\Models\AssistantApiKey;
 use SchoolAid\Assistant\Models\AssistantLimit;
 use SchoolAid\Assistant\Models\AssistantTenantSetting;
+use SchoolAid\Assistant\Support\AssistantPlace;
 use Illuminate\Support\Collection;
-use RuntimeException;
 
 /**
  * Llave y límites del asistente del market en curso (siempre dentro de la tenancy: el techo del tope mensual es un
@@ -206,12 +206,6 @@ class AssistantSettings
 
     private function tenantId(): string
     {
-        $tenantId = $this->workspace->id();
-
-        if ($tenantId === null) {
-            throw new RuntimeException('AssistantSettings corre dentro de la tenancy del market.');
-        }
-
-        return $tenantId;
+        return AssistantPlace::key();
     }
 }

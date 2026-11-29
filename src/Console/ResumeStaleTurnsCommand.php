@@ -3,19 +3,23 @@
 namespace SchoolAid\Assistant\Console;
 
 use SchoolAid\Assistant\Contracts\AccessGate;
+use SchoolAid\Assistant\Services\Audience\AudienceContracts;
 use SchoolAid\Assistant\Contracts\Workspace;
 use SchoolAid\Assistant\Contracts\WorkspaceNotFound;
 use SchoolAid\Assistant\Contracts\WritePreviews;
+use SchoolAid\Assistant\Enums\AssistantAudienceEnum;
 use SchoolAid\Assistant\Enums\AssistantConfirmationStatusEnum;
 use SchoolAid\Assistant\Enums\AssistantMessageKindEnum;
 use SchoolAid\Assistant\Enums\AssistantTurnStatusEnum;
 use SchoolAid\Assistant\Jobs\RunAssistantStep;
 use SchoolAid\Assistant\Models\AssistantConfirmation;
+use SchoolAid\Assistant\Models\AssistantConversation;
 use SchoolAid\Assistant\Models\AssistantMessage;
 use SchoolAid\Assistant\Models\AssistantTurn;
 use SchoolAid\Assistant\Services\Agent\AssistantTurnRunner;
 use SchoolAid\Assistant\Services\AssistantMessageSender;
 use SchoolAid\Assistant\Services\AssistantSchemaCheck;
+use SchoolAid\Assistant\Support\AssistantPlace;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +42,14 @@ use Throwable;
  * cierre si el reclamo ya no es suyo).
  *
  * También cierra los deshacer que murieron a medias ({@see self::closeInterruptedUndos()}).
+ *
+ * Cada audiencia tiene su llave: el staff la de {@see AccessGate}, las demás la que registraron en
+ * {@see AudienceContracts::enabledAudiences()}. El recolector entra al market si alguna está encendida y solo toca los
+ * turnos (y los deshacer) de las conversaciones de esas audiencias: con la del staff apagada no retoma un turno viejo
+ * del staff, y con la de clientes apagada no encola ningún paso de cliente.
+ *
+ * Sin `--tenant`, después de los markets revisa la central ({@see self::sweepPlatform()}): solo el staff, con la llave
+ * del asistente central y si la base central ya tiene las tablas del asistente.
  */
 class ResumeStaleTurnsCommand extends Command
 {
@@ -76,12 +88,35 @@ class ResumeStaleTurnsCommand extends Command
             }
         }
 
+        $this->sweepPlatform();
+
         return self::SUCCESS;
+    }
+
+    /**
+     * La pasada por la central, después de los markets y fuera de todos (spec §5.10): sin ella un turno central vencido
+     * queda colgado para siempre. {@see self::sweepIfEnabled()} resuelve ahí mismo las piezas de la central. Si el
+     * comando corre dentro de un market no hay «fuera» que revisar.
+     */
+    private function sweepPlatform(): void
+    {
+        if (! AssistantPlace::isPlatform()) {
+            return;
+        }
+
+        try {
+            $this->sweepIfEnabled('central');
+        } catch (Throwable $e) {
+            $this->error("Asistente en central: el recolector falló: {$e->getMessage()}");
+            Log::error('assistant:resume-stale-turns falló para la central', ['exception' => $e]);
+        }
     }
 
     private function sweepIfEnabled(string $label): void
     {
-        if (! app(AccessGate::class)->isEnabledForTenant()) {
+        $audiences = $this->enabledAudiences();
+
+        if ($audiences === []) {
             return;
         }
 
@@ -94,7 +129,7 @@ class ResumeStaleTurnsCommand extends Command
         $resumed = 0;
         $failed = 0;
 
-        foreach ($this->staleTurns() as $turn) {
+        foreach ($this->staleTurns($audiences) as $turn) {
             if ($turn->resumes < 1) {
                 $resumed += $this->resume($turn) ? 1 : 0;
             } else {
@@ -106,11 +141,28 @@ class ResumeStaleTurnsCommand extends Command
             $this->info("Asistente en {$label}: {$resumed} turno(s) retomado(s), {$failed} cerrado(s) por vencidos.");
         }
 
-        $undos = $this->closeInterruptedUndos();
+        $undos = $this->closeInterruptedUndos($audiences);
 
         if ($undos > 0) {
             $this->info("Asistente en {$label}: {$undos} deshacer cerrado(s) por interrumpido(s).");
         }
+    }
+
+    /**
+     * Las audiencias con la llave encendida en el lugar en curso: el staff primero (su llave la dice {@see AccessGate}) y
+     * después las que registró el host. La central solo tiene la del staff: las llaves de las demás son de un market.
+     *
+     * @return list<string>
+     */
+    private function enabledAudiences(): array
+    {
+        $audiences = app(AccessGate::class)->isEnabledForTenant() ? [AssistantAudienceEnum::Staff->value] : [];
+
+        if (AssistantPlace::isPlatform()) {
+            return $audiences;
+        }
+
+        return [...$audiences, ...app(AudienceContracts::class)->enabledAudiences()];
     }
 
     /**
@@ -121,14 +173,17 @@ class ResumeStaleTurnsCommand extends Command
      * el envío una confirmación interrumpida. Solo los deshacer (R-P2-41): las demás confirmaciones siguen como antes.
      *
      * Condicionado al reclamo que se leyó: si el Confirmar termina en ese momento, uno de los dos pierde.
+     *
+     * @param  list<string>  $audiences
      */
-    private function closeInterruptedUndos(): int
+    private function closeInterruptedUndos(array $audiences): int
     {
         $interrupted = AssistantConfirmation::query()
             ->whereNotNull('undoes_confirmation_id')
             ->where('status', AssistantConfirmationStatusEnum::Pending->value)
             ->where('decided_at', '<=', now()->subSeconds(app(WritePreviews::class)->lockSeconds()))
             ->whereHas('turn', fn (Builder $turn) => $turn->where('status', AssistantTurnStatusEnum::Completed->value))
+            ->whereIn('conversation_id', $this->conversationsOf($audiences))
             ->orderBy('id')
             ->get(['id', 'decided_at']);
 
@@ -150,11 +205,13 @@ class ResumeStaleTurnsCommand extends Command
     }
 
     /**
+     * @param  list<string>  $audiences
      * @return \Illuminate\Database\Eloquent\Collection<int, AssistantTurn>
      */
-    private function staleTurns(): \Illuminate\Database\Eloquent\Collection
+    private function staleTurns(array $audiences): \Illuminate\Database\Eloquent\Collection
     {
         return AssistantTurn::query()
+            ->whereIn('conversation_id', $this->conversationsOf($audiences))
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $deadStep) => $deadStep
                     ->where('status', AssistantTurnStatusEnum::Running->value)
@@ -165,6 +222,18 @@ class ResumeStaleTurnsCommand extends Command
                     ->where('updated_at', '<=', now()->subSeconds(self::IDLE_SECONDS))))
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * Las conversaciones de esas audiencias, también las borradas con soft delete: sus turnos se recolectaban antes de
+     * que hubiera audiencias y se siguen recolectando.
+     *
+     * @param  list<string>  $audiences
+     * @return Builder<AssistantConversation>
+     */
+    private function conversationsOf(array $audiences): Builder
+    {
+        return AssistantConversation::withTrashed()->whereIn('audience', $audiences)->select('id');
     }
 
     private function resume(AssistantTurn $turn): bool

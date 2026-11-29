@@ -29,18 +29,42 @@ use Illuminate\Support\Facades\Route;
 final class AssistantRoutes
 {
     /**
-     * - Doble llave en {@see EnsureAssistantAccess} para todas las rutas del chat. El limitador
-     *   solo en las que escriben (R-P2-37): el panel hace poll de `turns/{turn}` mientras el
-     *   turno corre.
-     * - Cada conversación, con sus turnos, confirmaciones y mensajes, es solo de su autor (la
-     *   policy que la app registra para los modelos del asistente).
-     * - La configuración (llave propia, límites y consumo) pide el permiso de configurar en el
-     *   controller y sus FormRequest, pero no el asistente encendido: va fuera de la doble llave.
+     * El chat ({@see self::chat()}) y la configuración del espacio de trabajo.
+     *
+     * - La configuración (llave propia, límites y consumo) pide el permiso de configurar en el controller y sus
+     *   FormRequest, pero no el asistente encendido: va fuera de la doble llave.
      *
      * @param  string  $prefix  segmento de URL de las rutas
      * @param  string  $name  prefijo de sus nombres, con el punto final
      */
     public static function panel(string $prefix = 'assistant', string $name = 'assistant.'): void
+    {
+        self::chat($prefix, $name);
+
+        Route::prefix("{$prefix}/settings")
+            ->name("{$name}settings.")
+            ->group(function (): void {
+                Route::get('/', [AssistantSettingsController::class, 'show'])->name('show');
+                Route::put('limits', [AssistantSettingsController::class, 'updateLimits'])->name('limits.update');
+                Route::put('api-key', [AssistantSettingsController::class, 'storeApiKey'])->name('api-key.store');
+                Route::delete('api-key', [AssistantSettingsController::class, 'destroyApiKey'])->name('api-key.destroy');
+                Route::get('usage', [AssistantSettingsController::class, 'usage'])->name('usage');
+            });
+    }
+
+    /**
+     * Las rutas del chat, sin la configuración: las de {@see self::panel()} en un espacio de trabajo y las que la app
+     * monta en el lugar de la plataforma, donde no hay configuración del espacio.
+     *
+     * - Doble llave en {@see EnsureAssistantAccess} para todas. El limitador solo en las que escriben (R-P2-37): el
+     *   panel hace poll de `turns/{turn}` mientras el turno corre.
+     * - Cada conversación, con sus turnos, confirmaciones y mensajes, es solo de su autor (la policy que la app
+     *   registra para los modelos del asistente).
+     *
+     * @param  string  $prefix  segmento de URL de las rutas
+     * @param  string  $name  prefijo de sus nombres, con el punto final
+     */
+    public static function chat(string $prefix, string $name): void
     {
         Route::prefix($prefix)
             ->middleware([EnsureAssistantAccess::class])
@@ -74,16 +98,6 @@ final class AssistantRoutes
                     Route::post('messages/{message}/feedback', [AssistantFeedbackController::class, 'store'])
                         ->whereNumber('message')->name('messages.feedback');
                 });
-            });
-
-        Route::prefix("{$prefix}/settings")
-            ->name("{$name}settings.")
-            ->group(function (): void {
-                Route::get('/', [AssistantSettingsController::class, 'show'])->name('show');
-                Route::put('limits', [AssistantSettingsController::class, 'updateLimits'])->name('limits.update');
-                Route::put('api-key', [AssistantSettingsController::class, 'storeApiKey'])->name('api-key.store');
-                Route::delete('api-key', [AssistantSettingsController::class, 'destroyApiKey'])->name('api-key.destroy');
-                Route::get('usage', [AssistantSettingsController::class, 'usage'])->name('usage');
             });
     }
 

@@ -11,8 +11,8 @@ use SchoolAid\Assistant\Services\Usage\AssistantBudget;
 
 /**
  * Lo que ven el panel del market y central de la configuración del asistente de un market (dentro de su tenancy):
- * la llave (nunca la llave en sí), los límites ya resueltos y el consumo. Formas en snake_case como el resto del
- * web-api del asistente.
+ * la llave (nunca la llave en sí), la lectura de links ({@see AssistantLinks::state()}), los límites ya resueltos y el
+ * consumo. Formas en snake_case como el resto del web-api del asistente.
  */
 class AssistantSettingsPresenter
 {
@@ -22,6 +22,7 @@ class AssistantSettingsPresenter
         private readonly AssistantBudget $budget,
         private readonly AccessGate $access,
         private readonly Workspace $workspace,
+        private readonly AssistantLinks $links,
     ) {
     }
 
@@ -41,6 +42,7 @@ class AssistantSettingsPresenter
                 'own_key_allowed' => $this->settings->ownKeyAllowed(),
                 'own_key' => $this->keys->state($this->settings->ownKey()),
             ],
+            'links' => $this->links->state(),
             'limits' => array_map(fn (AssistantLimitState $state): array => $state->toArray(), $limits),
             'usage' => [
                 'period' => $period,

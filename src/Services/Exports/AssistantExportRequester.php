@@ -2,6 +2,7 @@
 
 namespace SchoolAid\Assistant\Services\Exports;
 
+use SchoolAid\Assistant\Contracts\OutputRequests;
 use SchoolAid\Assistant\Support\AssistantNaming;
 use SchoolAid\Assistant\Enums\AssistantExportStatusEnum;
 use SchoolAid\Assistant\Models\AssistantExport;
@@ -29,12 +30,20 @@ use Illuminate\Support\Str;
  * Si pasa, devuelve los atributos del {@see AssistantExport} `pending`. El runner lo crea con su mensaje `file` en el
  * cierre del paso, y {@see \SchoolAid\Assistant\Jobs\BuildAssistantExport} arma el archivo.
  */
-class AssistantExportRequester
+class AssistantExportRequester implements OutputRequests
 {
     public function __construct(
         private readonly ToolBridge $bridge,
         private readonly AssistantToolCatalog $catalog,
     ) {
+    }
+
+    /**
+     * El staff siempre ve gráficas y archivos.
+     */
+    public function offered(): bool
+    {
+        return true;
     }
 
     /**

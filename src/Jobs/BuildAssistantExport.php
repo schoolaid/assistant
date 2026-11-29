@@ -4,6 +4,7 @@ namespace SchoolAid\Assistant\Jobs;
 
 use SchoolAid\Assistant\Jobs\Concerns\RemembersWorkspace;
 use SchoolAid\Assistant\Support\AssistantNaming;
+use SchoolAid\Assistant\Support\AssistantPlace;
 use SchoolAid\Assistant\Contracts\PanelScope;
 use SchoolAid\Assistant\Contracts\Workspace;
 use SchoolAid\Assistant\Enums\AssistantExportStatusEnum;
@@ -61,7 +62,7 @@ class BuildAssistantExport implements ShouldQueue
         }
 
         try {
-            $path = trim((string) AssistantNaming::config('exports.directory'), '/').'/'.$workspace->id()."/{$export->id}.{$export->format}";
+            $path = trim((string) AssistantNaming::config('exports.directory'), '/').'/'.AssistantPlace::key()."/{$export->id}.{$export->format}";
             $disk = (string) AssistantNaming::config('exports.disk');
             $rows = null;
 

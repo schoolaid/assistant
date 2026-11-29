@@ -1,12 +1,31 @@
 <?php
 
 return [
+    'budget' => [
+        'central_name' => 'el asistente central',
+    ],
+
     'access' => [
         'assistant_disabled' => 'El asistente no está habilitado para este market. Lo enciende SAID.',
         'assistant_permission_denied' => 'Tu usuario no tiene permiso para usar el asistente. Pídele a un administrador del market que te lo asigne.',
         'assistant_budget_exceeded' => 'El market llegó al tope mensual de uso del asistente. Quien administra el asistente puede revisarlo en su configuración.',
         'assistant_user_inactive' => 'Tu usuario está inactivo: no puedes confirmar acciones del asistente.',
         'assistant_user_budget_exceeded' => 'Llegaste a tu tope personal de uso del asistente de este mes. Quien administra el asistente puede revisarlo en su configuración.',
+    ],
+
+    /*
+    | El asistente central (fuera de todo market): lo enciende SAID y lo usa el rol «Market Central Super Admin» con 2FA.
+    | El tope mensual de la central es un ajuste del entorno (lo cambia el equipo técnico con un despliegue); el tope por
+    | persona es el general, el que se fija en la configuración del asistente de la central.
+    */
+    'central_access' => [
+        'assistant_disabled' => 'El asistente central está apagado: lo enciende SAID.',
+        'assistant_permission_denied' => 'Tu rol no tiene el asistente central o tu cuenta no tiene el 2FA confirmado.',
+        'assistant_budget_exceeded' => 'El asistente central llegó a su tope de gasto de este mes. Lo sube el equipo técnico de SAID: es un ajuste del entorno y un despliegue.',
+        'assistant_user_inactive' => 'Tu usuario está inactivo: no puedes confirmar acciones del asistente.',
+        'assistant_user_budget_exceeded' => 'Llegaste a tu tope personal de uso del asistente central de este mes. Es el tope general por persona: se cambia en la configuración del asistente de la central.',
+        'write_disabled' => 'El asistente central no puede hacer cambios ahora: SAID tiene que encenderlo y hace falta el permiso del módulo. Puedes hacerlo desde el panel central.',
+        'integrations_in_panel' => 'Agregar o quitar el paquete de integraciones (el MCP y el asistente del market) se hace en el panel.',
     ],
 
     'errors' => [
@@ -63,6 +82,7 @@ return [
     */
     'step_fallback' => 'Consulté :tool',
     'steps' => [
+        'web_fetch' => 'Leí un link',
         'search-customers' => 'Busqué clientes',
         'get-customer-detail' => 'Abrí la ficha del cliente',
         'get-account-statement' => 'Revisé el estado de cuenta',
@@ -90,6 +110,39 @@ return [
         'search-knowledge' => 'Busqué en la guía del panel',
         'get-help-page' => 'Leí la guía del panel',
         'global-search' => 'Busqué en todo el panel',
+        /*
+        | Las del asistente central que el market no tiene (las que comparte, como run-report, se quedan como en el market).
+        */
+        'get-tenant-overview' => 'Abrí el resumen del market',
+        'search-schools' => 'Busqué schools',
+        'list-tenant-schools' => 'Revisé las schools del market',
+        'list-h2h-proposals' => 'Busqué propuestas H2H',
+        'list-integrity-alerts' => 'Revisé las alertas de integridad',
+        'list-mcp-tool-logs' => 'Revisé la bitácora del MCP',
+        'list-schoolaid-grades' => 'Revisé los grados de SchoolAid',
+        'list-migration-configs' => 'Revisé las configuraciones de migración',
+        'list-migration-runs' => 'Revisé las corridas de migración',
+        'list-central-dashboard-metrics' => 'Busqué métricas de la central',
+        'get-central-dashboard-metric' => 'Abrí una métrica de la central',
+        'create-tenant' => 'Preparé el alta del market',
+        'set-tenant-profile' => 'Preparé el cambio de perfil del market',
+        'set-tenant-package-overrides' => 'Preparé el ajuste de paquetes del market',
+        'set-benefit-max-duration' => 'Preparé el cambio de duración máxima de los beneficios',
+        'assign-school-to-tenant' => 'Preparé la asignación de la school',
+        'update-tenant-school' => 'Preparé el cambio de la school del market',
+        'save-migration-config' => 'Preparé la configuración de migración',
+        'run-schoolaid-migration' => 'Preparé la migración desde SchoolAid',
+        'approve-h2h-proposal' => 'Preparé la aprobación de la propuesta H2H',
+        'reject-h2h-proposal' => 'Preparé el rechazo de la propuesta H2H',
+        'approve-platform-billing-charge' => 'Preparé la aprobación del cargo de plataforma',
+        'reject-platform-billing-charge' => 'Preparé el rechazo del cargo de plataforma',
+        'save-platform-billing-agreement' => 'Preparé el acuerdo de facturación',
+        'create-category' => 'Preparé la categoría nueva',
+        'create-benefit-membership' => 'Preparé la membresía de beneficios',
+        'approve-central-benefit-request' => 'Preparé la aprobación de la solicitud de beneficio',
+        'reject-central-benefit-request' => 'Preparé el rechazo de la solicitud de beneficio',
+        'approve-central-category-request' => 'Preparé la aprobación de la solicitud de categoría',
+        'reject-central-category-request' => 'Preparé el rechazo de la solicitud de categoría',
     ],
 
     'suggestions' => [
@@ -100,6 +153,10 @@ return [
         'send-purchase-link' => 'Mandar un link de compra a un cliente',
         'sales-today' => '¿Cuánto se cobró hoy?',
         'low-stock' => '¿Qué productos tienen poco stock?',
+        'central-charges-pending' => '¿Qué cargos de plataforma están por aprobar?',
+        'central-h2h-pending' => '¿Hay propuestas H2H pendientes?',
+        'central-create-tenant' => 'Crear un market nuevo',
+        'central-membership' => 'Generar la membresía de beneficios de un market',
     ],
 
     /*
@@ -341,6 +398,99 @@ return [
         'team' => 'Equipo',
         'owner' => 'Dueño',
         'role' => 'Rol',
+        /*
+        | Las escrituras del asistente central (CentralPreviewDetails). `card_charge` es la primera línea cuando la
+        | escritura cobra la tarjeta domiciliada de un market.
+        */
+        'card_charge' => 'Tarjeta',
+        'tenantId' => 'Market',
+        'tenantName' => 'Nombre del market',
+        'market' => 'Market',
+        'database' => 'Base de datos',
+        'domains' => 'Dominios',
+        'profile' => 'Perfil',
+        'packages' => 'Paquetes',
+        'effectivePackages' => 'Paquetes encendidos',
+        'enabled' => 'Paquetes de más',
+        'disabled' => 'Paquetes de menos',
+        'membership' => 'Membresía de beneficios',
+        'slots' => 'Cupos',
+        'cadence' => 'Frecuencia de cobro',
+        'networkDefaultDays' => 'Valor de la red (días)',
+        'schoolId' => 'School (ID)',
+        'schoolName' => 'School',
+        'assigned' => 'Asignada',
+        'canSync' => 'Sincroniza con SchoolAid',
+        'configId' => 'Configuración (ID)',
+        'grades' => 'Grados',
+        'groupGrades' => 'Secciones',
+        'selectedGradeIds' => 'Grados elegidos (IDs de SchoolAid)',
+        'selectedGroupGradeIds' => 'Secciones elegidas (IDs de SchoolAid)',
+        'branchOffice' => 'Sucursal',
+        'ignoreActive' => 'Incluye inactivos de SchoolAid',
+        'dailyMigration' => 'Migración diaria',
+        'dailyAt' => 'Hora de la migración diaria',
+        'dryRun' => 'Corrida en seco',
+        'families' => 'Familias',
+        'students' => 'Alumnos',
+        'created' => 'Nuevos',
+        'updated' => 'Actualizados',
+        'deleted' => 'Borrados',
+        'proposalId' => 'Propuesta',
+        'proposedBy' => 'Propuesta por',
+        'proposedBySource' => 'Origen de la propuesta',
+        'collectedTotal' => 'Cobrado',
+        'commissionsTotal' => 'Comisiones y cargos',
+        'adjustmentsTotal' => 'Ajustes',
+        'nothingToSend' => 'Nada que enviar al banco',
+        'manualAmount' => 'Monto escrito por el market',
+        'manualReason' => 'Motivo del market',
+        'notFromMarketAidCharges' => 'No sale de cobros de MarketAid',
+        'transactions' => 'Cobros con tarjeta',
+        'rangeFrom' => 'Cobros desde',
+        'rangeUntil' => 'Cobros hasta',
+        'destinationAccount' => 'Cuenta de destino',
+        'bankName' => 'Banco',
+        'accountLast4' => 'Cuenta (últimos 4)',
+        'accountType' => 'Tipo de cuenta',
+        'legalName' => 'A nombre de',
+        'chargeId' => 'Cargo de plataforma',
+        'billingGroup' => 'Grupo de facturación',
+        'branch' => 'Al aprobar',
+        'invoicesNow' => 'Se factura al confirmar',
+        'closesNow' => 'Se cierra al confirmar',
+        'closesOtherBilled' => 'Otros cargos facturados que se cierran',
+        'agreementId' => 'Acuerdo',
+        'customerId' => 'Cliente (ID)',
+        'billingDay' => 'Día de corte',
+        'activeCharges' => 'Conceptos activos',
+        'chargeType' => 'Concepto',
+        'rate' => 'Tasa',
+        'settlementMode' => 'Cómo se liquida',
+        'slug' => 'Identificador en la URL',
+        'path' => 'Ubicación en el catálogo',
+        'parentId' => 'Categoría padre (ID)',
+        'parentCategory' => 'Categoría padre',
+        'icon' => 'Ícono',
+        'source' => 'Origen',
+        'startsOn' => 'Desde',
+        'endsOn' => 'Hasta',
+        'prorated' => 'Prorrateado',
+        'channel' => 'Cómo se cobra',
+        'benefitRequestId' => 'Solicitud de beneficio',
+        'categoryRequestId' => 'Solicitud de categoría',
+        'isNewBenefit' => 'Beneficio nuevo',
+        'title' => 'Título',
+        'business' => 'Comercio',
+        'validFrom' => 'Vigente desde',
+        'validUntil' => 'Vigente hasta',
+        'proposedChanges' => 'Cambios propuestos',
+        'current' => 'Actual',
+        'proposed' => 'Propuesto',
+        'takesSlot' => 'Ocupa un cupo',
+        'targetInReview' => 'El beneficio sigue en revisión',
+        'adminNotes' => 'Nota de SAID',
+        'justification' => 'Justificación',
     ],
 
     'preview_values' => [
@@ -412,6 +562,64 @@ return [
         'team_role' => [
             'member' => 'Integrante',
             'admin' => 'Administrador',
+        ],
+        /*
+        | Códigos de las vistas previas del asistente central (CentralPreviewDetails::VALUE_LABELS).
+        */
+        'tenant_profile' => [
+            'full' => 'Completo, sin perfil',
+        ],
+        'migration_mode' => [
+            'full' => 'Migración completa',
+            'structure_only' => 'Solo grados y secciones',
+        ],
+        'central_action' => [
+            'assign' => 'Asignar',
+            'reactivate' => 'Reactivar',
+            'create' => 'Crear',
+            'update' => 'Editar',
+        ],
+        'h2h_proposal_kind' => [
+            'charges' => 'Cobros con tarjeta',
+            'manual' => 'Liquidación manual de POS',
+        ],
+        'h2h_liquidation_proposal_source' => [
+            'scheduled' => 'La corrida programada',
+            'panel' => 'El panel del market',
+            'command' => 'Un comando de consola',
+            'manual_pos' => 'Liquidación manual de POS',
+        ],
+        'bank_account_type' => [
+            'checking' => 'Monetaria',
+            'savings' => 'Ahorros',
+        ],
+        'platform_charge_branch' => [
+            'already_retained' => 'Se paga con lo que la liquidación ya retuvo y se factura',
+            'h2h_adjustment_billed' => 'Queda al crédito y se salda con el ajuste H2H del market',
+            'h2h_adjustment_without_adjustments' => 'Queda al crédito sin ajuste que descontar: el market la paga por transferencia',
+            'charge_card' => 'Se factura y se cobra con la tarjeta domiciliada del market (si no pasa, link de pago)',
+            'charge_credit' => 'Se factura y queda al crédito: el market la paga por transferencia',
+        ],
+        'platform_settlement_mode' => [
+            'charge' => 'Cobro al market',
+            'already_retained' => 'Ya retenido en la liquidación',
+            'h2h_adjustment' => 'Descuento en el ajuste H2H',
+        ],
+        'benefit_membership_cadence' => [
+            'monthly' => 'Mensual',
+            'annual' => 'Anual',
+        ],
+        'currency_source' => [
+            'argument' => 'La que se pidió',
+            'agreement' => 'La del acuerdo de facturación del market',
+            'default' => 'Quetzales, sin acuerdo de facturación',
+        ],
+        'platform_charge_channel' => [
+            'card' => 'Se cobra a la tarjeta domiciliada del market',
+            'payment_link' => 'Se le manda un link de pago',
+            'credit' => 'Queda a crédito: se marca pagada cuando el market la paga',
+            'no_customer' => 'El cargo queda fallido: el market no tiene cliente en la caja',
+            'cash_unavailable' => 'No se pudo consultar la caja',
         ],
     ],
 ];

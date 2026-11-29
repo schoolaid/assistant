@@ -19,6 +19,7 @@ class AssistantSettingsUpdater
     public function __construct(
         private readonly AssistantSettings $settings,
         private readonly Workspace $workspace,
+        private readonly AssistantLinks $links,
     ) {
     }
 
@@ -91,19 +92,24 @@ class AssistantSettingsUpdater
     }
 
     /**
-     * Lo de central para un market: si puede traer su llave y, por límite, `{max?, lock?}` (`lock` null quita el
-     * bloqueo; `{value}` lo pone). El techo del tope mensual es el parámetro del tenant y se escribe con
-     * {@see PlatformGrant}, que también lleva el interruptor (y lanza la excepción de la app si no se puede).
+     * Lo de central para un market: si puede traer su llave, si el asistente lee links ({@see AssistantLinks}; encender
+     * borra la marca de un rechazo de Anthropic) y, por límite, `{max?, lock?}` (`lock` null quita el bloqueo; `{value}`
+     * lo pone). El techo del tope mensual es el parámetro del tenant y se escribe con {@see PlatformGrant}, que también
+     * lleva el interruptor (y lanza la excepción de la app si no se puede).
      *
      * @param  array<string, array{max?: float|int|null, lock?: array{value: float|int|null}|null}>  $overrides
      */
-    public function updateTenant(string $tenantId, ?bool $enabled, ?bool $ownKeyAllowed, array $overrides): void
+    public function updateTenant(string $tenantId, ?bool $enabled, ?bool $ownKeyAllowed, array $overrides, ?bool $linksEnabled = null): void
     {
         $grant = app(PlatformGrant::class);
         $monthlyMax = $overrides[AssistantLimitEnum::MonthlyBudgetUsd->value] ?? [];
 
         if ($ownKeyAllowed !== null) {
             AssistantTenantSetting::query()->updateOrCreate(['tenant_id' => $tenantId], ['own_key_allowed' => $ownKeyAllowed]);
+        }
+
+        if ($linksEnabled !== null) {
+            $this->links->setEnabled($tenantId, $linksEnabled);
         }
 
         if ($enabled !== null || array_key_exists('max', $monthlyMax)) {

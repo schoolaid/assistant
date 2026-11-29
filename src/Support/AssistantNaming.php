@@ -39,11 +39,29 @@ final class AssistantNaming
     }
 
     /**
-     * Un valor de la config del asistente (`model`, `exports.disk`…), o toda si no se pide llave.
+     * Un valor de la config general del asistente (`model`, `exports.disk`…), o toda si no se pide llave, sin la sección
+     * del lugar de la plataforma.
+     */
+    public static function baseConfig(?string $key = null, mixed $default = null): mixed
+    {
+        return config($key === null ? self::$name : self::$name.'.'.$key, $default);
+    }
+
+    /**
+     * Un valor de la config del asistente, o toda si no se pide llave. Fuera de un market lee primero la sección
+     * `central` (spec §5.1) y, si no tiene esa llave, cae a la general.
      */
     public static function config(?string $key = null, mixed $default = null): mixed
     {
-        return config($key === null ? self::$name : self::$name.'.'.$key, $default);
+        if ($key !== null && AssistantPlace::isPlatform()) {
+            $platformKey = self::$name.'.'.AssistantPlace::PLATFORM_CONFIG.'.'.$key;
+
+            if (config()->has($platformKey)) {
+                return config($platformKey);
+            }
+        }
+
+        return self::baseConfig($key, $default);
     }
 
     /**

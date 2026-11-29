@@ -4,7 +4,10 @@ namespace SchoolAid\Assistant\Services\Agent;
 
 use SchoolAid\Assistant\Support\AssistantNaming;
 use SchoolAid\Assistant\Contracts\Instructions;
+use SchoolAid\Assistant\Contracts\LinkReading;
 use SchoolAid\Assistant\Contracts\PanelScope;
+use SchoolAid\Assistant\Contracts\PanelSnapshot;
+use SchoolAid\Assistant\Contracts\TurnBudget;
 use SchoolAid\Assistant\Contracts\WritePreviews;
 use SchoolAid\Assistant\Enums\AssistantConfirmationStatusEnum;
 use SchoolAid\Assistant\Enums\AssistantMessageKindEnum;
@@ -18,12 +21,11 @@ use SchoolAid\Assistant\Services\Anthropic\AnthropicMessagesClient;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicRequestFailed;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicResponse;
 use SchoolAid\Assistant\Services\Tools\AssistantUserInactive;
-use SchoolAid\Assistant\Services\Exports\AssistantExportRequester;
+use SchoolAid\Assistant\Contracts\OutputRequests;
 use SchoolAid\Assistant\Services\Tools\ToolBridge;
 use SchoolAid\Assistant\Jobs\BuildAssistantExport;
 use SchoolAid\Assistant\Models\AssistantExport;
 use SchoolAid\Assistant\Services\Tools\ToolCallResult;
-use SchoolAid\Assistant\Services\Usage\AssistantBudget;
 use SchoolAid\Assistant\Support\ConversationLimit;
 use Carbon\CarbonInterface;
 use Closure;
@@ -56,14 +58,16 @@ use UnexpectedValueException;
  *    previa de escritura (crea la confirmación: el turno espera el clic) y un `offer-choices`
  *    válido (guarda un mensaje `choices` y el turno termina) corta el turno, y los `tool_use`
  *    siguientes se contestan sin ejecutar. `offer-choices` es local ({@see OfferChoicesTool}): nunca
- *    pasa por el puente. `show-chart` también es local ({@see ShowChartTool}), pero no corta el turno: guarda un
- *    mensaje `chart` después de los resultados y el paso sigue. `export-file` ({@see ExportFileTool}) igual: valida y
- *    lee la primera página ({@see AssistantExportRequester}), guarda el archivo `pending` con su mensaje `file` y
- *    encola el Job que lo arma; `export-document` ({@see ExportDocumentTool}) lo mismo, con el markdown del modelo y sin
- *    leer nada. `max_tokens` no corre un `tool_use` cortado; `refusal` termina con un aviso;
- *    `pause_turn` (la búsqueda de tools corre en el servidor) sigue en el paso siguiente con la
- *    respuesta tal cual. Solo se ejecutan los `tool_use`: `server_tool_use` y
- *    `tool_search_tool_result` se guardan y se reenvían sin tocar.
+ *    pasa por el puente. Las salidas ricas solo existen si la audiencia las ofrece ({@see OutputRequests::offered()};
+ *    el staff siempre): sin eso no se anuncian, y un `tool_use` de una de ellas va al puente como cualquier tool
+ *    desconocida. `show-chart` es local ({@see ShowChartTool}), pero no corta el turno: guarda un mensaje `chart`
+ *    después de los resultados y el paso sigue. `export-file` ({@see ExportFileTool}) igual: valida y lee la primera
+ *    página ({@see OutputRequests::request()}), guarda el archivo `pending` con su mensaje `file` y encola el Job que lo
+ *    arma; `export-document` ({@see ExportDocumentTool}) lo mismo, con el markdown del modelo y sin leer nada.
+ *    `max_tokens` no corre un `tool_use` cortado; `refusal` termina con un aviso;
+ *    `pause_turn` (la búsqueda de tools o la lectura de un link corren en el servidor) sigue en el paso siguiente con
+ *    la respuesta tal cual. Solo se ejecutan los `tool_use`: `server_tool_use`, `tool_search_tool_result` y
+ *    `web_fetch_tool_result` se guardan y se reenvían sin tocar.
  * 4. El cierre es atómico ({@see self::closeStep()}): los mensajes finales del paso, la
  *    confirmación, `iterations`++ (también si el paso falló), `step_started_at` = null y el estado
  *    del turno van en una sola transacción, condicionada al reclamo. Al llegar a
@@ -124,12 +128,13 @@ class AssistantTurnRunner
 
     public function __construct(
         private readonly AnthropicMessagesClient $client,
-        private readonly AssistantBudget $budget,
+        private readonly TurnBudget $budget,
         private readonly ToolBridge $tools,
         private readonly PanelScope $scope,
         private readonly Instructions $instructions,
         private readonly ConversationTranscript $transcript,
-        private readonly AssistantExportRequester $exports,
+        private readonly OutputRequests $exports,
+        private readonly LinkReading $links,
         private readonly WritePreviews $previews,
         private readonly ConversationSummary $summary,
     ) {
@@ -161,9 +166,11 @@ class AssistantTurnRunner
                 $turn->forceFill(['started_at' => now()])->save();
             }
 
+            $context = $this->scope->restore((array) $turn->panel_context);
+
             return $this->scope->run(
-                $this->scope->restore((array) $turn->panel_context),
-                fn (): StepOutcomeEnum => $this->runStep($turn),
+                $context,
+                fn (): StepOutcomeEnum => $this->runStep($turn, $context),
             );
         } catch (StepClaimLost) {
             return StepOutcomeEnum::Skipped;
@@ -197,7 +204,7 @@ class AssistantTurnRunner
         return $claimed === 1;
     }
 
-    private function runStep(AssistantTurn $turn): StepOutcomeEnum
+    private function runStep(AssistantTurn $turn, PanelSnapshot $context): StepOutcomeEnum
     {
         $resumed = $this->resumeFromStored($turn);
 
@@ -206,12 +213,15 @@ class AssistantTurnRunner
         }
 
         if ($this->summary->due($turn)) {
-            return $this->summarize($turn);
+            return $this->summarize($turn, $context);
         }
 
-        $messages = $this->transcript->toApiMessages($turn->conversation);
-        $response = $this->client->create($this->payload($turn, $messages), self::BETAS);
-        $this->budget->record($response, (int) ($turn->panel_context['user_id'] ?? 0) ?: null);
+        $response = $this->callModel(fn (bool $webFetch, bool $fetchHistory): array => $this->payload(
+            $turn,
+            $this->transcript->toApiMessages($turn->conversation, null, $fetchHistory),
+            $webFetch,
+        ));
+        $this->budget->recordTurnUsage($response, $context);
 
         return match ($response->stopReason) {
             'end_turn' => $this->closeStep($turn, StepOutcomeEnum::Completed, fn () => $this->storeResponse($turn, $response)),
@@ -235,7 +245,7 @@ class AssistantTurnRunner
      *
      * No cuenta como iteración del turno: no es trabajo del pedido.
      */
-    private function summarize(AssistantTurn $turn): StepOutcomeEnum
+    private function summarize(AssistantTurn $turn, PanelSnapshot $context): StepOutcomeEnum
     {
         $conversation = $turn->conversation;
         $firstOfTurn = (int) AssistantMessage::query()->where('turn_id', $turn->id)->min('id');
@@ -244,11 +254,13 @@ class AssistantTurnRunner
             ->where('id', '<', $firstOfTurn)
             ->max('id');
 
-        $messages = $this->withSummaryRequest($this->transcript->toApiMessages($conversation, $firstOfTurn));
-        $payload = [...$this->payload($turn, $messages), 'max_tokens' => $this->summary->maxTokens()];
+        $payload = fn (bool $webFetch, bool $fetchHistory): array => [
+            ...$this->payload($turn, $this->withSummaryRequest($this->transcript->toApiMessages($conversation, $firstOfTurn, $fetchHistory)), $webFetch),
+            'max_tokens' => $this->summary->maxTokens(),
+        ];
 
         try {
-            $response = $this->client->create($payload, self::BETAS);
+            $response = $this->callModel($payload);
         } catch (AnthropicRequestFailed $failure) {
             if ($failure->status !== 400 && ! $failure->exceedsRequestLimits()) {
                 throw $failure;
@@ -259,7 +271,7 @@ class AssistantTurnRunner
             return $this->summaryFailed($turn, 'rejected');
         }
 
-        $this->budget->record($response, (int) ($turn->panel_context['user_id'] ?? 0) ?: null);
+        $this->budget->recordTurnUsage($response, $context);
         $summary = trim($response->text());
 
         if ($response->stopReason === 'end_turn' && $summary !== '') {
@@ -327,6 +339,56 @@ class AssistantTurnRunner
         }
 
         return [...$messages, ['role' => 'user', 'content' => [$request]]];
+    }
+
+    /**
+     * Llama la API con el pedido que arma `$payload($webFetch, $fetchHistory)`: `$webFetch` declara la lectura de links
+     * ({@see LinkReading::offered()}, se pregunta en cada llamada) y `$fetchHistory` reenvía los bloques de links ya
+     * leídos tal cual. La API los acepta aunque la tool ya no vaya declarada (probado el 2026-11-28), así que apagar el
+     * interruptor no cambia el historial.
+     *
+     * Si la organización de la llave apagó web fetch, cualquier pedido que declare la tool responde 400
+     * ({@see AnthropicRequestFailed::rejectsWebFetch()}; doc web-fetch-tool, «Organization settings»). Entonces la
+     * llamada se repite una vez sin la tool y sin esos bloques (por si la API también los rechaza): la conversación
+     * sigue, sin leer links. Si la tool iba declarada, {@see LinkReading::rejected()} la deja de ofrecer y avisa. Sin
+     * nada que quitar, el mismo 400 se propaga sin repetir el pedido.
+     *
+     * @param  Closure(bool, bool): array<string, mixed>  $payload
+     *
+     * @throws AnthropicRequestFailed
+     */
+    private function callModel(Closure $payload): AnthropicResponse
+    {
+        $webFetch = $this->links->offered();
+        $request = $payload($webFetch, true);
+
+        try {
+            return $this->client->create($request, self::BETAS);
+        } catch (AnthropicRequestFailed $failure) {
+            $withoutLinks = $failure->rejectsWebFetch() ? $payload(false, false) : null;
+
+            if ($withoutLinks === null || $withoutLinks == $request) {
+                throw $failure;
+            }
+
+            if ($webFetch) {
+                $this->markLinksRejected($failure);
+            }
+
+            return $this->client->create($withoutLinks, self::BETAS);
+        }
+    }
+
+    /**
+     * Dejar de ofrecer la lectura y avisar no puede tumbar el turno: el pedido sin la tool sale igual.
+     */
+    private function markLinksRejected(AnthropicRequestFailed $failure): void
+    {
+        try {
+            $this->links->rejected($failure->getMessage());
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
@@ -407,12 +469,21 @@ class AssistantTurnRunner
      *   bloque `fallback` que se guarda y se reenvía en su lugar.
      * - Búsqueda de tools: `{type: tool_search_tool_bm25_20251119, name: tool_search_tool_bm25}`,
      *   sin header, nunca diferida (agents-and-tools/tool-use/tool-search-tool).
+     * - Con `$webFetch`, la lectura de links ({@see WebFetchTool}) en `tools` y sus instrucciones al final del `system`,
+     *   sin header (agents-and-tools/tool-use/web-fetch-tool, leída el 2026-11-28). Van juntas: el prefijo cambia una
+     *   sola vez cuando cambia la decisión, igual que cuando cambian las tools por permisos.
      *
      * @param  list<array{role: string, content: list<array<string, mixed>>}>  $messages
      * @return array<string, mixed>
      */
-    private function payload(AssistantTurn $turn, array $messages): array
+    private function payload(AssistantTurn $turn, array $messages, bool $webFetch): array
     {
+        $system = $this->systemPrompt($turn);
+
+        if ($webFetch) {
+            $system .= "\n\n".WebFetchTool::instructions();
+        }
+
         $payload = [
             'model' => (string) AssistantNaming::config('model'),
             'max_tokens' => (int) AssistantNaming::config('max_tokens'),
@@ -420,11 +491,11 @@ class AssistantTurnRunner
             'output_config' => ['effort' => (string) AssistantNaming::config('effort')],
             'cache_control' => ['type' => 'ephemeral'],
             'fallbacks' => 'default',
-            'system' => [['type' => 'text', 'text' => $this->systemPrompt($turn), 'cache_control' => $this->prefixCacheControl()]],
+            'system' => [['type' => 'text', 'text' => $system, 'cache_control' => $this->prefixCacheControl()]],
             'messages' => $messages,
         ];
 
-        $payload['tools'] = $this->toolDefinitions();
+        $payload['tools'] = $this->toolDefinitions($webFetch);
 
         return $payload;
     }
@@ -461,19 +532,28 @@ class AssistantTurnRunner
     }
 
     /**
-     * Las tools del usuario, `offer-choices`, `show-chart` y `export-file` (sin diferir) y, con `assistant.tool_search.enabled`,
-     * la de búsqueda; todas ordenadas juntas por `name`. Como `offer-choices` va siempre, `tools`
-     * nunca queda vacío: un request con bloques `tool_use`/`tool_result` y sin `tools` es un 400,
-     * aunque el usuario haya perdido todos sus permisos.
+     * Las tools del usuario, `offer-choices`, las salidas ricas `show-chart`, `export-file` y `export-document` solo si la
+     * audiencia las ofrece ({@see OutputRequests::offered()}), todas sin diferir, con `assistant.tool_search.enabled`
+     * la de búsqueda y con `$webFetch` la lectura de links ({@see WebFetchTool}); todas ordenadas juntas por `name`.
+     * Como `offer-choices` va siempre, `tools` nunca queda vacío: un request con bloques `tool_use`/`tool_result` y sin
+     * `tools` es un 400, aunque el usuario haya perdido todos sus permisos.
      *
      * @return list<array<string, mixed>>
      */
-    private function toolDefinitions(): array
+    private function toolDefinitions(bool $webFetch): array
     {
-        $tools = [...array_values($this->tools->definitions()), OfferChoicesTool::definition(), ShowChartTool::definition(), ExportFileTool::definition(), ExportDocumentTool::definition()];
+        $tools = [...array_values($this->tools->definitions()), OfferChoicesTool::definition()];
+
+        if ($this->exports->offered()) {
+            array_push($tools, ShowChartTool::definition(), ExportFileTool::definition(), ExportDocumentTool::definition());
+        }
 
         if ((bool) AssistantNaming::config('tool_search.enabled', true)) {
             $tools[] = self::TOOL_SEARCH_TOOL;
+        }
+
+        if ($webFetch) {
+            $tools[] = WebFetchTool::definition();
         }
 
         usort($tools, fn (array $first, array $second): int => strcmp((string) $first['name'], (string) $second['name']));
@@ -560,6 +640,8 @@ class AssistantTurnRunner
         $charts = [];
         $exports = [];
 
+        $offersOutputs = $this->exports->offered();
+
         foreach ($toolUses as $toolUse) {
             if ($preview !== null || $choices !== null) {
                 $results[] = $this->toolResult($toolUse['id'], $preview !== null ? self::PENDING_CONFIRMATION_RESULT : self::PENDING_CHOICE_RESULT, true);
@@ -567,7 +649,7 @@ class AssistantTurnRunner
                 continue;
             }
 
-            if ($toolUse['name'] === ShowChartTool::NAME) {
+            if ($offersOutputs && $toolUse['name'] === ShowChartTool::NAME) {
                 $chart = ShowChartTool::validate($toolUse['input']);
                 $results[] = is_string($chart)
                     ? $this->toolResult($toolUse['id'], $chart, true)
@@ -580,7 +662,7 @@ class AssistantTurnRunner
                 continue;
             }
 
-            if ($toolUse['name'] === ExportFileTool::NAME) {
+            if ($offersOutputs && $toolUse['name'] === ExportFileTool::NAME) {
                 $requested = $this->exports->request($turn, $toolUse['input'], count($exports));
                 $results[] = $this->toolResult($toolUse['id'], $requested['result'], $requested['isError']);
 
@@ -591,7 +673,7 @@ class AssistantTurnRunner
                 continue;
             }
 
-            if ($toolUse['name'] === ExportDocumentTool::NAME) {
+            if ($offersOutputs && $toolUse['name'] === ExportDocumentTool::NAME) {
                 $requested = $this->exports->requestDocument($turn, $toolUse['input'], count($exports));
                 $results[] = $this->toolResult($toolUse['id'], $requested['result'], $requested['isError']);
 

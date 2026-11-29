@@ -15,12 +15,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property int $id
  * @property int|null $user_id
  * @property AssistantAudienceEnum $audience
+ * @property string|null $owner_type
+ * @property int|null $owner_id
+ * @property int|null $impersonation_id
  * @property string|null $title
  * @property string|null $system_prompt
  * @property CarbonImmutable $created_at
@@ -34,7 +38,7 @@ class AssistantConversation extends Model
 
     private const KEPT_WRITE = 'has_kept_write';
 
-    protected $fillable = ['user_id', 'audience', 'title', 'system_prompt'];
+    protected $fillable = ['user_id', 'audience', 'owner_type', 'owner_id', 'impersonation_id', 'title', 'system_prompt'];
 
     /**
      * @return array<string, string>
@@ -104,5 +108,14 @@ class AssistantConversation extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(PanelUsers::model());
+    }
+
+    /**
+     * El dueño de una conversación que no es del staff (un cliente del market). En la del staff es null y manda
+     * `user_id`.
+     */
+    public function owner(): MorphTo
+    {
+        return $this->morphTo();
     }
 }

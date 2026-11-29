@@ -1,9 +1,15 @@
 <?php
 
+use SchoolAid\Assistant\Contracts\LinkReading;
+use SchoolAid\Assistant\Contracts\OutputRequests;
+use SchoolAid\Assistant\Contracts\TurnBudget;
 use SchoolAid\Assistant\Knowledge\KnowledgeSearch;
 use SchoolAid\Assistant\Knowledge\MeilisearchKnowledgeIndex;
 use SchoolAid\Assistant\Knowledge\VideoGuideCatalog;
+use SchoolAid\Assistant\Providers\AssistantServiceProvider;
 use SchoolAid\Assistant\Services\Audience\AudienceContracts;
+use SchoolAid\Assistant\Services\Exports\AssistantExportRequester;
+use SchoolAid\Assistant\Services\Usage\AssistantBudget;
 use SchoolAid\Assistant\Support\AssistantActionEventMark;
 
 /**
@@ -44,6 +50,16 @@ it('binds what the engine provides by itself', function () {
         ->and(app(AssistantActionEventMark::class))->toBe(app(AssistantActionEventMark::class))
         ->and(app(AudienceContracts::class))->toBe(app(AudienceContracts::class))
         ->and(app(VideoGuideCatalog::class))->toBe(app(VideoGuideCatalog::class));
+});
+
+it('binds the staff budget and outputs of the engine, and leaves link reading to the app', function () {
+    $bindings = (new AssistantServiceProvider(app()))->bindings;
+
+    expect($bindings[TurnBudget::class] ?? null)->toBe(AssistantBudget::class)
+        ->and($bindings[OutputRequests::class] ?? null)->toBe(AssistantExportRequester::class)
+        ->and(app()->bound(TurnBudget::class))->toBeTrue()
+        ->and(app()->bound(OutputRequests::class))->toBeTrue()
+        ->and(app()->bound(LinkReading::class))->toBeFalse();
 });
 
 it('references no MarketAid class', function () {

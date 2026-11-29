@@ -25,7 +25,9 @@ use ReflectionParameter;
  * cerrado con `LogicException` si una llave del mapa ya no es parámetro de la clase (renombre), si el host aporta una
  * llave que ningún mapa conoce o si le falta alguna: nunca se cae en silencio al contrato del staff. `exports` está
  * porque `AssistantExportRequester` inyecta el `ToolBridge` y el catálogo del contenedor (los del staff), y
- * `undoOffer` porque `UndoOffer` inyecta el `ToolBridge` y los `WritePreviews` del contenedor.
+ * `undoOffer` porque `UndoOffer` inyecta el `ToolBridge` y los `WritePreviews` del contenedor. `links` (la lectura de
+ * links, {@see \SchoolAid\Assistant\Contracts\LinkReading}) es del contrato porque el interruptor del contenedor es el
+ * del market: sin él, una conversación de clientes leería links cuando el market los encendió para su staff.
  */
 class AudienceContracts
 {
@@ -33,8 +35,8 @@ class AudienceContracts
      * @var array<class-string, list<string>>
      */
     private const CONTRACTS = [
-        AssistantTurnRunner::class => ['tools', 'scope', 'instructions', 'previews', 'exports'],
-        AssistantMessageSender::class => ['instructions', 'scope'],
+        AssistantTurnRunner::class => ['tools', 'scope', 'instructions', 'previews', 'exports', 'links', 'budget'],
+        AssistantMessageSender::class => ['instructions', 'scope', 'budget'],
         ConfirmationExecutor::class => ['tools', 'scope', 'catalog', 'undoOffer'],
     ];
 
@@ -51,8 +53,8 @@ class AudienceContracts
      * @var array<class-string, list<string>>
      */
     private const NEUTRAL = [
-        AssistantTurnRunner::class => ['client', 'budget', 'transcript', 'summary'],
-        AssistantMessageSender::class => ['budget', 'limit', 'settings', 'mentionLabels'],
+        AssistantTurnRunner::class => ['client', 'transcript', 'summary'],
+        AssistantMessageSender::class => ['limit', 'settings', 'mentionLabels'],
         ConfirmationExecutor::class => ['mark', 'limit'],
     ];
 
@@ -62,15 +64,65 @@ class AudienceContracts
     private array $registry = [];
 
     /**
-     * @param  Closure(): array<string, object>  $overrides
+     * @var array<string, Closure(): bool>
      */
-    public function register(string $audience, Closure $overrides): void
+    private array $enabledChecks = [];
+
+    /**
+     * `$isEnabled` dice si la audiencia está encendida en el tenant en curso; corre en workers de larga vida, así que
+     * se resuelve con `app()` en cada llamada, igual que `$overrides`. Sin ella la audiencia nunca cuenta en
+     * {@see self::anyEnabled()}.
+     *
+     * @param  Closure(): array<string, object>  $overrides
+     * @param  (Closure(): bool)|null  $isEnabled
+     */
+    public function register(string $audience, Closure $overrides, ?Closure $isEnabled = null): void
     {
         if ($audience === AssistantAudienceEnum::Staff->value) {
             throw new LogicException('La audiencia staff no se puede reemplazar: siempre se resuelve desde el contenedor.');
         }
 
         $this->registry[$audience] = $overrides;
+
+        if ($isEnabled !== null) {
+            $this->enabledChecks[$audience] = $isEnabled;
+        } else {
+            unset($this->enabledChecks[$audience]);
+        }
+    }
+
+    /**
+     * Si alguna audiencia registrada está encendida en el tenant en curso. La llave del staff no entra aquí: la
+     * consulta quien llama con {@see \SchoolAid\Assistant\Contracts\AccessGate}.
+     */
+    public function anyEnabled(): bool
+    {
+        foreach ($this->enabledChecks as $isEnabled) {
+            if ($isEnabled()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Las audiencias registradas que están encendidas en el tenant en curso, en el orden en que se registraron. Igual
+     * que {@see self::anyEnabled()}, nunca incluye al staff; una audiencia registrada sin `$isEnabled` no sale.
+     *
+     * @return list<string>
+     */
+    public function enabledAudiences(): array
+    {
+        $enabled = [];
+
+        foreach ($this->enabledChecks as $audience => $isEnabled) {
+            if ($isEnabled()) {
+                $enabled[] = (string) $audience;
+            }
+        }
+
+        return $enabled;
     }
 
     /**

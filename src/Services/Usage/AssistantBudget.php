@@ -3,7 +3,10 @@
 namespace SchoolAid\Assistant\Services\Usage;
 
 use SchoolAid\Assistant\Support\AssistantNaming;
+use SchoolAid\Assistant\Support\AssistantPlace;
 use SchoolAid\Assistant\Contracts\BudgetAlerts;
+use SchoolAid\Assistant\Contracts\PanelSnapshot;
+use SchoolAid\Assistant\Contracts\TurnBudget;
 use SchoolAid\Assistant\Contracts\Workspace;
 use SchoolAid\Assistant\Enums\AssistantKeySourceEnum;
 use SchoolAid\Assistant\Enums\AssistantLimitEnum;
@@ -11,6 +14,7 @@ use SchoolAid\Assistant\Models\AssistantUsage;
 use SchoolAid\Assistant\Models\AssistantUserUsage;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicResponse;
 use SchoolAid\Assistant\Services\Settings\AssistantSettings;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -29,13 +33,23 @@ use Throwable;
  * respuesta salió con la llave de SAID; al market (campana de quien tiene `Assistant`·`update`) al cruzar su
  * `warning_percent` efectivo.
  */
-class AssistantBudget
+class AssistantBudget implements TurnBudget
 {
     public function __construct(
         private readonly AssistantSettings $settings,
         private readonly BudgetAlerts $alerts,
         private readonly Workspace $workspace,
     ) {
+    }
+
+    public function ensureCanSend(Authenticatable $user): void
+    {
+        $this->ensureWithinBudget((int) $user->getKey());
+    }
+
+    public function recordTurnUsage(AnthropicResponse $response, PanelSnapshot $context): float
+    {
+        return $this->record($response, $context->userId());
     }
 
     public function currentPeriod(): string
@@ -62,7 +76,7 @@ class AssistantBudget
     public function spentUsd(): float
     {
         return (float) AssistantUsage::query()
-            ->where('tenant_id', $this->workspace->id())
+            ->where('tenant_id', AssistantPlace::key())
             ->where('period', $this->currentPeriod())
             ->value('cost_usd');
     }
@@ -70,7 +84,7 @@ class AssistantBudget
     public function userSpentUsd(int $userId): float
     {
         return (float) AssistantUserUsage::query()
-            ->where('tenant_id', $this->workspace->id())
+            ->where('tenant_id', AssistantPlace::key())
             ->where('period', $this->currentPeriod())
             ->where('user_id', $userId)
             ->value('cost_usd');
@@ -208,13 +222,13 @@ class AssistantBudget
 
     private function usageRow(): AssistantUsage
     {
-        return $this->firstOrCreate(AssistantUsage::class, ['tenant_id' => $this->workspace->id(), 'period' => $this->currentPeriod()]);
+        return $this->firstOrCreate(AssistantUsage::class, ['tenant_id' => AssistantPlace::key(), 'period' => $this->currentPeriod()]);
     }
 
     private function userUsageRow(int $userId): AssistantUserUsage
     {
         return $this->firstOrCreate(AssistantUserUsage::class, [
-            'tenant_id' => $this->workspace->id(), 'period' => $this->currentPeriod(), 'user_id' => $userId,
+            'tenant_id' => AssistantPlace::key(), 'period' => $this->currentPeriod(), 'user_id' => $userId,
         ]);
     }
 

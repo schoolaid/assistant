@@ -11,6 +11,7 @@ use SchoolAid\Assistant\Contracts\BudgetAlerts;
 use SchoolAid\Assistant\Contracts\EntityLabels;
 use SchoolAid\Assistant\Contracts\EntitySearch;
 use SchoolAid\Assistant\Contracts\Instructions;
+use SchoolAid\Assistant\Contracts\LinkReading;
 use SchoolAid\Assistant\Contracts\PanelScope;
 use SchoolAid\Assistant\Contracts\ToolSource;
 use SchoolAid\Assistant\Contracts\WritePreviews;
@@ -23,6 +24,7 @@ use SchoolAid\Assistant\Models\AssistantTurn;
 use SchoolAid\Assistant\Services\Agent\AssistantTurnRunner;
 use SchoolAid\Assistant\Services\Agent\ConversationSummary;
 use SchoolAid\Assistant\Services\Agent\ConversationTranscript;
+use SchoolAid\Assistant\Services\Settings\AssistantLinks;
 use SchoolAid\Assistant\Services\Tools\ToolBridge;
 
 require_once __DIR__.'/TurnDoubles.php';
@@ -59,6 +61,8 @@ trait ScriptedTurn
         $this->app->singleton(ToolSource::class, FakeToolSource::class);
         $this->app->singleton(EntityLabels::class, FakeEntityLabels::class);
         $this->app->singleton(EntitySearch::class, FakeEntitySearch::class);
+        // The engine's own reading, on the platform table, as an app binds it.
+        $this->app->bind(LinkReading::class, AssistantLinks::class);
 
         config([
             HostServiceProvider::NAME.'.anthropic.api_key' => 'sk-test',

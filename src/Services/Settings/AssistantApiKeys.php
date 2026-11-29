@@ -14,12 +14,19 @@ use Illuminate\Support\Str;
  * Guarda, quita y describe las llaves de Anthropic del asistente: la general (`$tenantId` null) y la propia de cada
  * market. Antes de guardar, la prueba con `GET /v1/models` (gratis, no consume tokens): si Anthropic no la acepta o no
  * se pudo probar, no se guarda. Ninguna respuesta lleva la llave: {@see self::state()} da `last4` y el estado.
+ *
+ * Guardar o quitar la llave propia de un market borra su marca de lectura de links rechazada ({@see AssistantLinks}):
+ * la organización de la otra llave puede tener web fetch encendido.
  */
 class AssistantApiKeys
 {
     private const VERIFY_TIMEOUT_SECONDS = 15;
 
     private const MAX_ERROR_CHARS = 500;
+
+    public function __construct(private readonly AssistantLinks $links)
+    {
+    }
 
     /**
      * @throws AssistantSettingsRejected 422 `assistant_api_key_invalid` en `errors.api_key`
@@ -43,12 +50,20 @@ class AssistantApiKeys
             'updated_by' => $updatedBy,
         ])->save();
 
+        if ($tenantId !== null) {
+            $this->links->clearUnavailable($tenantId);
+        }
+
         return $row;
     }
 
     public function delete(?string $tenantId): void
     {
         $this->find($tenantId)?->delete();
+
+        if ($tenantId !== null) {
+            $this->links->clearUnavailable($tenantId);
+        }
     }
 
     /**

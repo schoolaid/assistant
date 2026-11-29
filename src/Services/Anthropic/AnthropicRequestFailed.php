@@ -43,6 +43,24 @@ class AnthropicRequestFailed extends RuntimeException
     ];
 
     /**
+     * Cómo nombra el mensaje de un 400 a la lectura de links (la tool `web_fetch`), en minúsculas.
+     *
+     * @var list<string>
+     */
+    private const WEB_FETCH_MESSAGE_PATTERNS = ['web fetch', 'web_fetch', 'web-fetch'];
+
+    /**
+     * La API rechazó el pedido por la lectura de links: un 400 cuyo mensaje la nombra. La doc oficial (web-fetch-tool,
+     * leída el 2026-11-28) dice que con web fetch apagado en la consola de la organización de la llave, cualquier pedido
+     * que declare la tool responde 400 `invalid_request_error` «that says web fetch is not enabled»; no da el texto
+     * exacto, por eso se busca el nombre. El runner repite esa llamada sin la tool.
+     */
+    public function rejectsWebFetch(): bool
+    {
+        return $this->status === 400 && Str::contains(Str::lower($this->getMessage()), self::WEB_FETCH_MESSAGE_PATTERNS);
+    }
+
+    /**
      * El historial ya no cabe: 413 (`request_too_large`) siempre, o un 400 cuyo mensaje habla del largo. Repetirlo daría
      * lo mismo, así que cierra la conversación. Cualquier otro 400 (un header beta no habilitado, un campo rechazado por
      * un cambio de modelo o de versión) es culpa nuestra, no de la conversación: no la cierra.

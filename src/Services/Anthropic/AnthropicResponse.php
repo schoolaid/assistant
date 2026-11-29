@@ -76,16 +76,41 @@ final readonly class AnthropicResponse
         return $uses;
     }
 
+    /**
+     * Los bloques `text` en orden, uno por línea. Una respuesta que cita (un link leído con `web_fetch`) llega partida en
+     * varios bloques seguidos, cada trozo citado con sus `citations` y los de en medio sin ellas, que forman una sola
+     * frase: dos bloques `text` vecinos donde alguno cita se pegan sin separador (el panel muestra cada salto de línea).
+     */
     public function text(): string
     {
-        $texts = [];
+        $text = '';
+        $started = false;
+        $previousCites = null;
 
         foreach ($this->content as $block) {
-            if (($block['type'] ?? null) === 'text') {
-                $texts[] = (string) ($block['text'] ?? '');
+            if (($block['type'] ?? null) !== 'text') {
+                $previousCites = null;
+
+                continue;
             }
+
+            if ($started) {
+                $text .= $previousCites !== null && ($previousCites || self::cites($block)) ? '' : "\n";
+            }
+
+            $text .= (string) ($block['text'] ?? '');
+            $started = true;
+            $previousCites = self::cites($block);
         }
 
-        return implode("\n", $texts);
+        return $text;
+    }
+
+    /**
+     * @param  array<string, mixed>  $block
+     */
+    private static function cites(array $block): bool
+    {
+        return is_array($block['citations'] ?? null) && $block['citations'] !== [];
     }
 }

@@ -1,12 +1,31 @@
 <?php
 
 return [
+    'budget' => [
+        'central_name' => 'the central assistant',
+    ],
+
     'access' => [
         'assistant_disabled' => 'The assistant is not enabled for this market. SAID switches it on.',
         'assistant_permission_denied' => 'Your user does not have permission to use the assistant. Ask a market administrator to assign it.',
         'assistant_budget_exceeded' => 'The market has reached its monthly assistant usage cap. Whoever manages the assistant can review it in its settings.',
         'assistant_user_inactive' => 'Your user is inactive: you cannot confirm assistant actions.',
         'assistant_user_budget_exceeded' => 'You have reached your personal assistant usage cap for this month. Whoever manages the assistant can review it in its settings.',
+    ],
+
+    /*
+    | The central assistant (outside every market): SAID turns it on and the «Market Central Super Admin» role uses it
+    | with 2FA. The central monthly cap is an environment setting (the tech team changes it with a deploy); the
+    | per-person cap is the general one, set in the central assistant settings.
+    */
+    'central_access' => [
+        'assistant_disabled' => 'The central assistant is off: SAID turns it on.',
+        'assistant_permission_denied' => "Your role doesn't have the central assistant, or your account doesn't have 2FA confirmed.",
+        'assistant_budget_exceeded' => "The central assistant has reached this month's spending cap. SAID's tech team raises it: it's an environment setting plus a deploy.",
+        'assistant_user_inactive' => 'Your user is inactive: you cannot confirm assistant actions.',
+        'assistant_user_budget_exceeded' => "You have reached your personal usage cap for the central assistant this month. It's the general per-person cap: it's changed in the central assistant settings.",
+        'write_disabled' => "The central assistant can't make changes right now: SAID has to turn it on and the module permission is needed. You can do it from the central panel.",
+        'integrations_in_panel' => "Adding or removing the integrations package (the market's MCP and assistant) is done in the panel.",
     ],
 
     'errors' => [
@@ -63,6 +82,7 @@ return [
     */
     'step_fallback' => 'Checked :tool',
     'steps' => [
+        'web_fetch' => 'Read a link',
         'search-customers' => 'Searched customers',
         'get-customer-detail' => 'Opened the customer profile',
         'get-account-statement' => 'Checked the account statement',
@@ -90,6 +110,39 @@ return [
         'search-knowledge' => 'Searched the panel guide',
         'get-help-page' => 'Read the panel guide',
         'global-search' => 'Searched the whole panel',
+        /*
+        | The central assistant ones the market doesn't have (the shared ones, like run-report, stay as in the market).
+        */
+        'get-tenant-overview' => 'Opened the market overview',
+        'search-schools' => 'Searched schools',
+        'list-tenant-schools' => "Checked the market's schools",
+        'list-h2h-proposals' => 'Searched H2H proposals',
+        'list-integrity-alerts' => 'Checked the integrity alerts',
+        'list-mcp-tool-logs' => 'Checked the MCP log',
+        'list-schoolaid-grades' => 'Checked the SchoolAid grades',
+        'list-migration-configs' => 'Checked the migration configurations',
+        'list-migration-runs' => 'Checked the migration runs',
+        'list-central-dashboard-metrics' => 'Searched the central metrics',
+        'get-central-dashboard-metric' => 'Opened a central metric',
+        'create-tenant' => 'Prepared the new market',
+        'set-tenant-profile' => 'Prepared the market profile change',
+        'set-tenant-package-overrides' => 'Prepared the market package overrides',
+        'set-benefit-max-duration' => 'Prepared the benefits maximum duration change',
+        'assign-school-to-tenant' => 'Prepared assigning the school',
+        'update-tenant-school' => "Prepared the market's school change",
+        'save-migration-config' => 'Prepared the migration configuration',
+        'run-schoolaid-migration' => 'Prepared the SchoolAid migration',
+        'approve-h2h-proposal' => 'Prepared approving the H2H proposal',
+        'reject-h2h-proposal' => 'Prepared rejecting the H2H proposal',
+        'approve-platform-billing-charge' => 'Prepared approving the platform charge',
+        'reject-platform-billing-charge' => 'Prepared rejecting the platform charge',
+        'save-platform-billing-agreement' => 'Prepared the billing agreement',
+        'create-category' => 'Prepared the new category',
+        'create-benefit-membership' => 'Prepared the benefits membership',
+        'approve-central-benefit-request' => 'Prepared approving the benefit request',
+        'reject-central-benefit-request' => 'Prepared rejecting the benefit request',
+        'approve-central-category-request' => 'Prepared approving the category request',
+        'reject-central-category-request' => 'Prepared rejecting the category request',
     ],
 
     'suggestions' => [
@@ -100,6 +153,10 @@ return [
         'send-purchase-link' => 'Send a purchase link to a customer',
         'sales-today' => 'How much was collected today?',
         'low-stock' => 'Which products are low on stock?',
+        'central-charges-pending' => 'Which platform charges are waiting for approval?',
+        'central-h2h-pending' => 'Are there pending H2H proposals?',
+        'central-create-tenant' => 'Create a new market',
+        'central-membership' => "Open a market's benefits membership",
     ],
 
     'entities' => [
@@ -338,6 +395,99 @@ return [
         'team' => 'Team',
         'owner' => 'Owner',
         'role' => 'Role',
+        /*
+        | The central assistant writes (CentralPreviewDetails). `card_charge` is the first line when the write charges a
+        | market's saved card.
+        */
+        'card_charge' => 'Card',
+        'tenantId' => 'Market',
+        'tenantName' => 'Market name',
+        'market' => 'Market',
+        'database' => 'Database',
+        'domains' => 'Domains',
+        'profile' => 'Profile',
+        'packages' => 'Packages',
+        'effectivePackages' => 'Enabled packages',
+        'enabled' => 'Extra packages',
+        'disabled' => 'Removed packages',
+        'membership' => 'Benefits membership',
+        'slots' => 'Slots',
+        'cadence' => 'Billing frequency',
+        'networkDefaultDays' => 'Network default (days)',
+        'schoolId' => 'School (ID)',
+        'schoolName' => 'School',
+        'assigned' => 'Assigned',
+        'canSync' => 'Syncs with SchoolAid',
+        'configId' => 'Configuration (ID)',
+        'grades' => 'Grades',
+        'groupGrades' => 'Sections',
+        'selectedGradeIds' => 'Selected grades (SchoolAid IDs)',
+        'selectedGroupGradeIds' => 'Selected sections (SchoolAid IDs)',
+        'branchOffice' => 'Branch',
+        'ignoreActive' => 'Includes SchoolAid inactive records',
+        'dailyMigration' => 'Daily migration',
+        'dailyAt' => 'Daily migration time',
+        'dryRun' => 'Dry run',
+        'families' => 'Families',
+        'students' => 'Students',
+        'created' => 'New',
+        'updated' => 'Updated',
+        'deleted' => 'Deleted',
+        'proposalId' => 'Proposal',
+        'proposedBy' => 'Proposed by',
+        'proposedBySource' => 'Proposal source',
+        'collectedTotal' => 'Collected',
+        'commissionsTotal' => 'Commissions and fees',
+        'adjustmentsTotal' => 'Adjustments',
+        'nothingToSend' => 'Nothing to send to the bank',
+        'manualAmount' => 'Amount written by the market',
+        'manualReason' => "Market's reason",
+        'notFromMarketAidCharges' => 'Not from MarketAid charges',
+        'transactions' => 'Card charges',
+        'rangeFrom' => 'Charges from',
+        'rangeUntil' => 'Charges until',
+        'destinationAccount' => 'Destination account',
+        'bankName' => 'Bank',
+        'accountLast4' => 'Account (last 4)',
+        'accountType' => 'Account type',
+        'legalName' => 'Account holder',
+        'chargeId' => 'Platform charge',
+        'billingGroup' => 'Billing group',
+        'branch' => 'On approval',
+        'invoicesNow' => 'Invoiced on confirm',
+        'closesNow' => 'Closed on confirm',
+        'closesOtherBilled' => 'Other billed charges it closes',
+        'agreementId' => 'Agreement',
+        'customerId' => 'Customer (ID)',
+        'billingDay' => 'Billing day',
+        'activeCharges' => 'Active charges',
+        'chargeType' => 'Charge',
+        'rate' => 'Rate',
+        'settlementMode' => 'Settlement',
+        'slug' => 'URL identifier',
+        'path' => 'Place in the catalog',
+        'parentId' => 'Parent category (ID)',
+        'parentCategory' => 'Parent category',
+        'icon' => 'Icon',
+        'source' => 'Source',
+        'startsOn' => 'From',
+        'endsOn' => 'Until',
+        'prorated' => 'Prorated',
+        'channel' => 'How it is charged',
+        'benefitRequestId' => 'Benefit request',
+        'categoryRequestId' => 'Category request',
+        'isNewBenefit' => 'New benefit',
+        'title' => 'Title',
+        'business' => 'Business',
+        'validFrom' => 'Valid from',
+        'validUntil' => 'Valid until',
+        'proposedChanges' => 'Proposed changes',
+        'current' => 'Current',
+        'proposed' => 'Proposed',
+        'takesSlot' => 'Takes a slot',
+        'targetInReview' => 'The benefit is still in review',
+        'adminNotes' => "SAID's note",
+        'justification' => 'Justification',
     ],
 
     'preview_values' => [
@@ -409,6 +559,64 @@ return [
         'team_role' => [
             'member' => 'Member',
             'admin' => 'Admin',
+        ],
+        /*
+        | Codes of the central assistant previews (CentralPreviewDetails::VALUE_LABELS).
+        */
+        'tenant_profile' => [
+            'full' => 'Full, no profile',
+        ],
+        'migration_mode' => [
+            'full' => 'Full migration',
+            'structure_only' => 'Grades and sections only',
+        ],
+        'central_action' => [
+            'assign' => 'Assign',
+            'reactivate' => 'Reactivate',
+            'create' => 'Create',
+            'update' => 'Edit',
+        ],
+        'h2h_proposal_kind' => [
+            'charges' => 'Card charges',
+            'manual' => 'Manual POS settlement',
+        ],
+        'h2h_liquidation_proposal_source' => [
+            'scheduled' => 'The scheduled run',
+            'panel' => 'The market panel',
+            'command' => 'A console command',
+            'manual_pos' => 'Manual POS settlement',
+        ],
+        'bank_account_type' => [
+            'checking' => 'Checking',
+            'savings' => 'Savings',
+        ],
+        'platform_charge_branch' => [
+            'already_retained' => 'Paid with what the settlement already retained, and invoiced',
+            'h2h_adjustment_billed' => "Left on credit and settled through the market's H2H adjustment",
+            'h2h_adjustment_without_adjustments' => 'Left on credit with no adjustment to discount: the market pays it by transfer',
+            'charge_card' => "Invoiced and charged to the market's saved card (a payment link if it fails)",
+            'charge_credit' => 'Invoiced and left on credit: the market pays it by transfer',
+        ],
+        'platform_settlement_mode' => [
+            'charge' => 'Charged to the market',
+            'already_retained' => 'Already retained at settlement',
+            'h2h_adjustment' => 'Discounted through the H2H adjustment',
+        ],
+        'benefit_membership_cadence' => [
+            'monthly' => 'Monthly',
+            'annual' => 'Annual',
+        ],
+        'currency_source' => [
+            'argument' => 'The one requested',
+            'agreement' => "The market's billing agreement one",
+            'default' => 'Quetzales, no billing agreement',
+        ],
+        'platform_charge_channel' => [
+            'card' => "Charged to the market's saved card",
+            'payment_link' => 'A payment link is sent',
+            'credit' => 'Left on credit: marked paid when the market pays it',
+            'no_customer' => 'The charge fails: the market has no customer in the cash register tenant',
+            'cash_unavailable' => 'The cash register tenant could not be read',
         ],
     ],
 ];
