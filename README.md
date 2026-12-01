@@ -21,8 +21,8 @@ vendor/bin/pest
 
 - `src/` and `database/factories/` are generated: do not edit them here, the next sync overwrites
   them. Change the code in MarketAid.
-- `overrides/` holds the files this package owns (its service provider). The sync copies them over
-  the generated ones. `config/`, `database/migrations/` and `tests/` are also the package's own;
+- `overrides/` holds the files this package owns (its service provider and `DenyAllAttachmentGate`).
+  The sync copies them over the generated ones. `config/`, `database/migrations/` and `tests/` are also the package's own;
   `resources/lang/` is copied from MarketAid.
 - What stays in MarketAid is listed in its `tests/Unit/Assistant/AssistantBoundaryTest.php`
   (`ASSISTANT_HOST_FILES`, plus the module's `Host/` folder). The sync reads that list.
@@ -53,9 +53,10 @@ in its own service provider:
 | `LinkReading` | Whether this API call declares `web_fetch` (reading the links the person pasted), and what to do when Anthropic rejects it. The engine's `AssistantLinks` answers it from the platform table, per workspace: bind it as it is, or wrap it to warn someone |
 | `TurnBudget` | Which budget a turn spends against. The package binds the engine's `AssistantBudget` (the workspace's cap and the one per person) |
 | `OutputRequests` | Whether the model sees and may ask for charts and files. The package binds the engine's `AssistantExportRequester` (all of them) |
+| `AttachmentGate` | Who is the platform's (attaches with the `extended` profile, without the workspace's switch), who has the permission to attach, and which of a list of user ids are the platform's (in one query). The package binds `DenyAllAttachmentGate`: nobody attaches until the app binds its own |
 
 MarketAid's implementations are the reference: `app/Modules/Assistant/Host/` there. The package
-binds `TurnBudget` and `OutputRequests` itself; an app may bind its own over them. An app that
+binds `TurnBudget`, `OutputRequests` and `AttachmentGate` itself; an app may bind its own over them. An app that
 registers an audience of its own (`AudienceContracts::register()`) gives it `links` and `budget`
 too, or the runner of that audience throws `LogicException`.
 
@@ -169,6 +170,121 @@ read and its citations, stored and sent back like any other block.
   marks the row (`links_unavailable_at`, `links_last_error`) and stops offering the tool for
   `links.retry_after_hours` (24), then tries again. Turning the switch on again clears the mark.
 - **Switching it off** keeps what was read in the history; the API accepts it without the tool.
+
+## Files and images in the chat
+
+A person can attach files to a message: images (jpg, jpeg, png, webp, gif), PDF, Word (.docx),
+spreadsheets (.xlsx, .csv) and text (.txt, .md). Each one is uploaded first, checked and prepared,
+and stored once; the message carries a reference and the transcript puts the real block (an image
+or a document) in every step of the turn, so the history is never stored in base64.
+
+- **Upload:** `POST {prefix}/attachments` (multipart `file`, rate limited) checks the type (extension,
+  MIME and magic bytes), the size and the pages or rows of the person's profile, prepares it (an
+  image re-encoded with GD under `image_max_edge`, without EXIF; a .docx, sheet or text as text; a
+  PDF as it is), counts its tokens with Anthropic's free `count_tokens` and stores the original
+  and what the model reads on the private `attachments.disk`, under
+  `{directory}/{workspace}/{Y}/{m}/{id}/`. It answers 201 with the chip, or 403
+  `assistant_attachments_denied`, 409 `assistant_api_key_invalid`, 422 with a `code`
+  (`assistant_attachment_type|too_large|unreadable|too_long`), 429 `assistant_attachments_per_hour`
+  or 503 `assistant_attachment_count_failed`. `DELETE {prefix}/attachments/{id}` removes one that
+  was never sent; `GET {prefix}/attachments/{id}/download` gives back the original. Only its owner
+  reaches a file, and only in the workspace where it was uploaded (404 for everyone else).
+- **Send:** `POST {prefix}/conversations/{id}/messages` takes `attachments: [id…]` (up to
+  `max_files`; a message may be only files). The files go after the attached records and before
+  the text, each after a label with its name, kind, pages and id. The sender refuses a file that is
+  not the person's, expired, rejected or already sent (422 `assistant_attachment_not_available`),
+  and a message or conversation over its profile's caps (422 `assistant_attachments_too_long`,
+  `…_too_heavy`, `…_dont_fit`).
+- **History and panel:** each `user` message lists its `attachments`; `GET {prefix}/suggestions`
+  carries `attachments` (`can_attach`, the profile, its caps, `accept`, `types`; or `can_attach:
+  false` and `reason`), which is what the composer reads.
+- **When the API rejects a new file** (a 400 on a request whose files it never accepted), they are
+  marked `rejected`, the model reads a fixed text instead and the step is repeated once.
+
+### Who attaches: three keys
+
+1. **The global switch** (`AssistantGlobalSettings`, a row on the platform table
+   `<name>_global_settings`). While nobody saves it, `attachments.enabled` rules (the env, off by
+   default); once saved with `setAttachmentsEnabled($enabled, $updatedBy)`, the row rules, to switch
+   on and to switch off, without a deploy. Off, nobody attaches and what conversations already sent
+   reaches the model as a fixed text instead of the file. The package binds the service `scoped`:
+   it reads the table once per Octane request or queued job, so a saved switch reaches every worker
+   at its next step. `attachmentsState()` gives `{enabled, source: central|env, env_enabled,
+   updated_by, updated_at}` for the app's platform screen.
+2. **The workspace's switch:** `attachments_enabled` on the platform table `<name>_tenant_settings`,
+   off by default; `AssistantSettingsUpdater::updateTenant(…, attachmentsEnabled: true)` writes it.
+3. **The app's `AttachmentGate`:** its platform people attach anywhere with the `extended` profile;
+   everyone else needs the workspace's switch and `hasAttachPermission()`, with the `standard`
+   profile. The default gate denies both.
+
+### Config, memory and pruning
+
+- `attachments.*` (defaults in `config/assistant.php`): the disk (private, like `exports.disk`),
+  `ttl_days` (30), `orphan_hours` (24), `per_hour` (30), the accepted types, and the two profiles:
+  `standard` 10 MB per file, 20 PDF pages, 5 files, 90,000 tokens per message, 20/32 MiB of request
+  body per message/conversation; `extended` 25 MB, 60 pages, 300,000 tokens, a conversation of
+  400,000 input tokens and 40/64 MiB.
+- Config merges only at its first level: an app that sets `attachments` in its published file
+  replaces the whole block, so it copies all of it.
+- `attachments.memory_limit` (384M, `ASSISTANT_ATTACHMENTS_MEMORY_LIMIT` in the package's file) is
+  raised, never lowered, for a step of the turn and for an upload while the global switch is on: a
+  step builds the whole history with every PDF and image in base64.
+- `assistant:prune` deletes, in every workspace, what was uploaded and never sent after
+  `orphan_hours`, marks `expired` what passed `ttl_days` (its objects go, its row stays for the
+  history) and removes the objects of a pruned conversation before its cascade.
+- GD, `ZipArchive` and `DOMDocument` are PHP extensions (`ext-gd`, `ext-zip`, `ext-dom`); xlsx is read
+  with PhpSpreadsheet, which `maatwebsite/excel` brings. Without `exif` a phone photo may keep its
+  rotation; it is still read.
+
+### For the app's instructions and tools
+
+- End the system prompt with `AssistantAttachments::INSTRUCTIONS` (what a file is and is not, and
+  to pass its id to a tool that asks for one), always: it sits in the cached prefix.
+- A tool of the app that uses a file (for example, attaching it to a record) takes the id from the
+  label and resolves it with `AssistantAttachmentResolver::forCurrentUser($id)`, which checks again
+  owner (`Auth::user()`: the tool must run authenticated as the person, as `PanelScope::run()`
+  does), workspace, `ready` and expiry, and returns null otherwise; `readStream($attachment)` gives
+  the original. The global switch does not stop it: the file was uploaded while it was on.
+
+`tests/SingleDatabase/AttachmentsTest.php` runs it as a single-database app: the default gate, the
+global switch, uploads and sends that stay in their workspace, the real block in the step, pruning
+and the migrations.
+
+## Upgrading from 0.4.x
+
+1. **Write three migrations in the app** with the tables and the column of the package's
+   `database/migrations/2026_11_28_130000_create_assistant_attachments_table.php` (a workspace
+   table: it takes `workspace_column`), `2026_11_28_130100_add_attachments_enabled_to_assistant_tenant_settings.php`
+   and `2026_11_29_100000_create_assistant_global_settings_table.php` (both on the shared
+   connection), or publish them again. Run them right after the deploy. Until they run:
+   - the chat keeps working while the global switch is off (as it ships): the attachments table is
+     read only for a message that carries a file and, after each API call, only with the switch on;
+     the workspace's switch is read from the whole row. Do not switch the env on before they run;
+   - the global switch reads as if nothing were saved (the env) **on MySQL/MariaDB and PostgreSQL**:
+     the engine treats only their "table not found" (`42S02`/`42P01`) as no row. On SQLite it throws,
+     and it is read in every step of the turn: **an app whose tests run on SQLite creates
+     `<name>_global_settings` in its test schema**. Saving the switch needs the table.
+2. **Bind `AttachmentGate`** in the app's provider when it is ready to let people attach (until
+   then the package's `DenyAllAttachmentGate` keeps it off). `platformStaffIds()` answers for a whole
+   page of conversation authors in one query.
+3. **Add the 35 new translation keys** to the app's published files: `errors.assistant_attachment*`
+   (9), `attachments.rejections.*` (19) and `validation.attachment*` (7), as in
+   `resources/lang/{es,en}/assistant.php`.
+4. **Config:** the `attachments.*` defaults merge under the app's name. To change the disk or the
+   env names, copy the whole block (above).
+5. **End the app's instructions with `AssistantAttachments::INSTRUCTIONS`.**
+6. **An app class that extends or builds an engine class by hand** passes the new constructor
+   arguments (the container fills them for the rest):
+   - `ConversationLimit` takes an `AssistantAttachmentAccess` (the conversation's cap comes from its
+     author's profile);
+   - `ConversationTranscript`, `AssistantTurnRunner` and `AssistantMessageSender` take an
+     `AssistantAttachments` (neutral for audiences: an audience of the app's own does not give it);
+   - `AssistantSettingsUpdater::updateTenant()` takes an optional last `attachmentsEnabled`; the
+     presenter's `market()` carries `attachments_enabled`;
+   - `AssistantRequestRefused` gains `attachments`, `replace` and `messageKey` after `mentions`.
+7. Switch the global key on (from the app's platform screen, with
+   `AssistantGlobalSettings::setAttachmentsEnabled()`) only after checking the image has `gd`,
+   `zip` and `dom`, and that the web server takes a 25 MB body.
 
 ## Upgrading from 0.3.x
 
