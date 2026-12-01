@@ -8,6 +8,7 @@ use SchoolAid\Assistant\Console\EvaluateKnowledgeCommand;
 use SchoolAid\Assistant\Console\IndexKnowledgeCommand;
 use SchoolAid\Assistant\Console\PruneAssistantDataCommand;
 use SchoolAid\Assistant\Console\ResumeStaleTurnsCommand;
+use SchoolAid\Assistant\Contracts\AttachmentGate;
 use SchoolAid\Assistant\Contracts\OutputRequests;
 use SchoolAid\Assistant\Contracts\TurnBudget;
 use SchoolAid\Assistant\Http\AssistantRoutes;
@@ -16,17 +17,21 @@ use SchoolAid\Assistant\Knowledge\MeilisearchKnowledgeIndex;
 use SchoolAid\Assistant\Knowledge\VideoGuideCatalog;
 use SchoolAid\Assistant\Services\Audience\AudienceContracts;
 use SchoolAid\Assistant\Services\Exports\AssistantExportRequester;
+use SchoolAid\Assistant\Services\Settings\AssistantGlobalSettings;
 use SchoolAid\Assistant\Services\Tools\AssistantToolBridge;
 use SchoolAid\Assistant\Services\Tools\ToolBridge;
 use SchoolAid\Assistant\Services\Usage\AssistantBudget;
 use SchoolAid\Assistant\Support\AssistantActionEventMark;
 use SchoolAid\Assistant\Support\AssistantNaming;
+use SchoolAid\Assistant\Support\DenyAllAttachmentGate;
 
 /**
  * Binds what the engine provides by itself. Everything else under `SchoolAid\Assistant\Contracts` is
  * the app's to bind, in its own provider: the engine does not run until every contract has an
  * implementation. The two contracts bound here, `TurnBudget` and `OutputRequests`, are the staff's
- * own engine classes (as MarketAid binds them); an app may bind its own over them.
+ * own engine classes (as MarketAid binds them); an app may bind its own over them. `AttachmentGate`
+ * is bound to `DenyAllAttachmentGate`, which keeps the chat's attachments off until the app binds
+ * the gate that knows its people and permissions.
  *
  * It also registers the engine's console commands (`assistant:resume-stale-turns`,
  * `assistant:prune`…); the app schedules them.
@@ -47,6 +52,7 @@ class AssistantServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     public array $bindings = [
+        AttachmentGate::class => DenyAllAttachmentGate::class,
         KnowledgeSearch::class => MeilisearchKnowledgeIndex::class,
         OutputRequests::class => AssistantExportRequester::class,
         ToolBridge::class => AssistantToolBridge::class,
@@ -67,6 +73,11 @@ class AssistantServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        // One read of the global settings per Octane request or queued job: the container forgets
+        // scoped instances before the next one, so a switch saved by the platform reaches every
+        // worker at its next step, without restarting it, and holds still within a step.
+        $this->app->scoped(AssistantGlobalSettings::class);
+
         $this->app->booting(function (): void {
             $this->mergeConfigFrom(self::CONFIG, AssistantNaming::name());
         });

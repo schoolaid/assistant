@@ -7,7 +7,8 @@ use SchoolAid\Assistant\Enums\AssistantLimitEnum;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Lo que central fija para un market: el interruptor, si puede traer su llave, si el asistente lee links y, por límite,
+ * Lo que central fija para un market: el interruptor, si puede traer su llave, si el asistente lee links, si su gente con
+ * el permiso adjunta archivos en el chat y, por límite,
  * `{max?, lock?}`. `lock` null quita el bloqueo; `{value}` lo pone y su valor es obligatorio (un bloqueo sin valor
  * dejaría un tope de dinero sin límite).
  */
@@ -27,6 +28,7 @@ class UpdateCentralAssistantTenantRequest extends FormRequest
             'enabled' => ['sometimes', 'boolean'],
             'own_key_allowed' => ['sometimes', 'boolean'],
             'links_enabled' => ['sometimes', 'boolean'],
+            'attachments_enabled' => ['sometimes', 'boolean'],
             'overrides' => ['sometimes', 'array'],
         ];
 

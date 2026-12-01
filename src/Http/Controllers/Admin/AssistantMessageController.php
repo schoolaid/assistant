@@ -63,6 +63,7 @@ class AssistantMessageController extends AssistantController
                 $request->user(),
                 (string) $request->validated('content'),
                 mentions: AssistantMentions::refs($request->validated('mentions') ?? []),
+                attachments: array_values(array_map('strval', $request->validated('attachments') ?? [])),
             );
 
         return (new AssistantTurnResource($turn))

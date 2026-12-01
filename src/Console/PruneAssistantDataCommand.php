@@ -5,8 +5,11 @@ namespace SchoolAid\Assistant\Console;
 use SchoolAid\Assistant\Support\AssistantNaming;
 use SchoolAid\Assistant\Contracts\Workspace;
 use SchoolAid\Assistant\Contracts\WorkspaceNotFound;
+use SchoolAid\Assistant\Enums\AssistantAttachmentStatusEnum;
 use SchoolAid\Assistant\Enums\AssistantExportStatusEnum;
+use SchoolAid\Assistant\Models\AssistantAttachment;
 use SchoolAid\Assistant\Models\AssistantExport;
+use SchoolAid\Assistant\Services\Attachments\AssistantAttachmentUploader;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -97,6 +100,7 @@ class PruneAssistantDataCommand extends Command
         }
 
         $this->pruneExports($label);
+        $this->pruneAttachments($label);
 
         $deleted = 0;
 
@@ -104,6 +108,7 @@ class PruneAssistantDataCommand extends Command
             ->where('updated_at', '<', now()->subDays($days))
             ->each(function (AssistantConversation $conversation) use (&$deleted): void {
                 $this->deleteExportFiles(AssistantExport::query()->where('conversation_id', $conversation->id)->whereNotNull('path'));
+                $this->deleteAttachmentFiles(AssistantAttachment::query()->where('conversation_id', $conversation->id));
                 $conversation->forceDelete();
                 $deleted++;
             });
@@ -128,6 +133,67 @@ class PruneAssistantDataCommand extends Command
         );
 
         $this->info("Archivos del asistente vencidos en {$label}: {$expired}.");
+    }
+
+    /**
+     * Los archivos adjuntos (`assistant.attachments`):
+     *
+     * - los `ready` o `rejected` vencidos (`ttl_days`): se borran sus objetos y la fila queda `expired`, sin rutas; el
+     *   historial la sigue nombrando y el modelo lee en su lugar un texto fijo;
+     * - los que se subieron y nunca se mandaron (`message_id` null) con más de `orphan_hours`: objetos y fila.
+     *
+     * Los de una conversación que se poda se borran del disco antes de su cascada.
+     */
+    private function pruneAttachments(string $label): void
+    {
+        if (! Schema::hasTable(AssistantNaming::table('attachments'))) {
+            return;
+        }
+
+        $orphans = $this->deleteAttachmentFiles(
+            AssistantAttachment::query()
+                ->whereNull('message_id')
+                ->where('created_at', '<', now()->subHours(max(1, (int) AssistantNaming::config('attachments.orphan_hours')))),
+            deleteRows: true,
+        );
+
+        $expired = $this->deleteAttachmentFiles(
+            AssistantAttachment::query()
+                ->where('status', '!=', AssistantAttachmentStatusEnum::Expired->value)
+                ->where('expires_at', '<', now()),
+            markExpired: true,
+        );
+
+        $this->info("Adjuntos del asistente en {$label}: {$expired} vencidos, {$orphans} sin mandar.");
+    }
+
+    /**
+     * @param  Builder<AssistantAttachment>  $attachments
+     */
+    private function deleteAttachmentFiles(Builder $attachments, bool $markExpired = false, bool $deleteRows = false): int
+    {
+        if (! Schema::hasTable(AssistantNaming::table('attachments'))) {
+            return 0;
+        }
+
+        $count = 0;
+        $disk = AssistantAttachmentUploader::disk();
+
+        $attachments->each(function (AssistantAttachment $attachment) use ($disk, $markExpired, $deleteRows, &$count): void {
+            foreach (array_filter([$attachment->path, $attachment->prepared_path]) as $path) {
+                $disk->delete($path);
+            }
+
+            if ($deleteRows) {
+                $attachment->delete();
+            } elseif ($markExpired) {
+                $attachment->forceFill(['status' => AssistantAttachmentStatusEnum::Expired, 'prepared_path' => null])->save();
+            }
+
+            $count++;
+        });
+
+        return $count;
     }
 
     /**

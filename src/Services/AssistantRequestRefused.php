@@ -2,6 +2,7 @@
 
 namespace SchoolAid\Assistant\Services;
 
+use SchoolAid\Assistant\Services\Attachments\AttachmentRejected;
 use SchoolAid\Assistant\Services\Entities\AssistantEntityRef;
 use SchoolAid\Assistant\Services\Entities\AssistantMentions;
 use SchoolAid\Assistant\Support\AssistantNaming;
@@ -28,11 +29,36 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
 
     public const MENTION_NOT_AVAILABLE = 'assistant_mention_not_available';
 
+    public const ATTACHMENTS_DENIED = 'assistant_attachments_denied';
+
+    public const ATTACHMENTS_PER_HOUR = 'assistant_attachments_per_hour';
+
+    public const ATTACHMENT_COUNT_FAILED = 'assistant_attachment_count_failed';
+
+    public const ATTACHMENT_IN_USE = 'assistant_attachment_in_use';
+
+    public const ATTACHMENT_EXPIRED = 'assistant_attachment_expired';
+
+    public const ATTACHMENT_NOT_AVAILABLE = 'assistant_attachment_not_available';
+
+    public const ATTACHMENTS_TOO_LONG = 'assistant_attachments_too_long';
+
+    public const ATTACHMENTS_DONT_FIT = 'assistant_attachments_dont_fit';
+
     /**
-     * @param  list<AssistantEntityRef>  $mentions  los adjuntos que no se pudieron resolver; van en la respuesta
+     * @param  list<AssistantEntityRef>  $mentions  los registros adjuntos que no se pudieron resolver; van en la respuesta
+     * @param  list<string>  $attachments  los ids de los archivos adjuntos que no se pueden mandar; van en la respuesta
+     * @param  array<string, string|int>  $replace  los números del mensaje
+     * @param  string|null  $messageKey  el texto, si no es el del código (un mismo código con otro motivo)
      */
-    public function __construct(public readonly string $errorCode, public readonly int $status, public readonly array $mentions = [])
-    {
+    public function __construct(
+        public readonly string $errorCode,
+        public readonly int $status,
+        public readonly array $mentions = [],
+        public readonly array $attachments = [],
+        public readonly array $replace = [],
+        public readonly ?string $messageKey = null,
+    ) {
         parent::__construct($errorCode);
     }
 
@@ -89,12 +115,96 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
         return new self(self::MENTION_NOT_AVAILABLE, Response::HTTP_UNPROCESSABLE_ENTITY, array_values($refs));
     }
 
+    /**
+     * Falta la llave global de los adjuntos, el interruptor del espacio o el permiso de adjuntar
+     * ({@see \SchoolAid\Assistant\Services\Attachments\AssistantAttachmentAccess}), al subir o al mandar.
+     */
+    public static function attachmentsDenied(): self
+    {
+        return new self(self::ATTACHMENTS_DENIED, Response::HTTP_FORBIDDEN);
+    }
+
+    /**
+     * La persona ya subió `assistant.attachments.per_hour` archivos en la última hora en este espacio.
+     */
+    public static function attachmentsPerHour(int $perHour): self
+    {
+        return new self(self::ATTACHMENTS_PER_HOUR, Response::HTTP_TOO_MANY_REQUESTS, replace: ['max' => $perHour]);
+    }
+
+    /**
+     * `count_tokens` no respondió (sin conexión, 429, 5xx, ya con su reintento): el archivo no se guardó y se puede
+     * volver a subir.
+     */
+    public static function attachmentCountFailed(): self
+    {
+        return new self(self::ATTACHMENT_COUNT_FAILED, Response::HTTP_SERVICE_UNAVAILABLE);
+    }
+
+    /**
+     * El archivo ya va en un mensaje: no se quita.
+     */
+    public static function attachmentInUse(): self
+    {
+        return new self(self::ATTACHMENT_IN_USE, Response::HTTP_CONFLICT);
+    }
+
+    public static function attachmentExpired(): self
+    {
+        return new self(self::ATTACHMENT_EXPIRED, Response::HTTP_GONE);
+    }
+
+    /**
+     * Un archivo del mensaje no es de la persona, es de otro espacio, venció, la API lo rechazó o ya se mandó. La
+     * respuesta dice cuáles (`attachments`).
+     *
+     * @param  list<string>  $ids
+     */
+    public static function attachmentNotAvailable(array $ids): self
+    {
+        return new self(self::ATTACHMENT_NOT_AVAILABLE, Response::HTTP_UNPROCESSABLE_ENTITY, attachments: array_values($ids));
+    }
+
+    /**
+     * Los archivos del mensaje juntos pasan `max_tokens_per_message` del perfil de la persona.
+     */
+    public static function attachmentsTooLong(int $tokens, int $max): self
+    {
+        return new self(self::ATTACHMENTS_TOO_LONG, Response::HTTP_UNPROCESSABLE_ENTITY, replace: [
+            'tokens' => AttachmentRejected::number($tokens),
+            'max' => AttachmentRejected::number($max),
+        ]);
+    }
+
+    /**
+     * Los archivos juntos suman al pedido más bytes que `max_request_bytes_per_message` del perfil. El mismo código que
+     * el tope de tokens (el panel muestra el `message`): la salida es la misma, mandarlos por separado.
+     */
+    public static function attachmentsTooHeavy(int $bytes, int $max): self
+    {
+        return new self(self::ATTACHMENTS_TOO_LONG, Response::HTTP_UNPROCESSABLE_ENTITY, replace: [
+            'size' => AttachmentRejected::bytes($bytes, up: true),
+            'max' => AttachmentRejected::bytes($max),
+        ], messageKey: 'assistant_attachments_too_heavy');
+    }
+
+    /**
+     * Los archivos no caben en lo que queda de la conversación del perfil del autor: la entrada de la última respuesta
+     * más sus tokens pasa el tope de entrada, o los bytes de los archivos que la conversación todavía manda en cada
+     * pedido más los suyos pasan `max_conversation_request_bytes`.
+     */
+    public static function attachmentsDontFit(): self
+    {
+        return new self(self::ATTACHMENTS_DONT_FIT, Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
     public function render(): JsonResponse
     {
         return response()->json([
-            'message' => AssistantNaming::trans("errors.{$this->errorCode}"),
+            'message' => AssistantNaming::trans('errors.'.($this->messageKey ?? $this->errorCode), $this->replace),
             'code' => $this->errorCode,
             ...($this->mentions === [] ? [] : ['mentions' => AssistantMentions::toPayload($this->mentions)]),
+            ...($this->attachments === [] ? [] : ['attachments' => $this->attachments]),
         ], $this->status);
     }
 }

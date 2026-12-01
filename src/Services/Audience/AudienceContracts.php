@@ -49,12 +49,15 @@ class AudienceContracts
      * entidades; si el etiquetador no puede autorizar a esa audiencia, todo adjunto es irresoluble y el mensaje se
      * rechaza con 422 (falla cerrado). `summary` es neutral: `ConversationSummary` no recibe nada en su constructor y
      * resume con el pedido que el propio runner arma, así que las instrucciones y las tools son las de la audiencia.
+     * `attachments` es neutral: `AssistantAttachments` solo lee y marca archivos que ya están atados a la conversación (o
+     * que la persona trae en su mensaje, revisados con el dueño); una audiencia cuyo request no tiene el campo nunca manda
+     * ids, y su conversación no tiene archivos que expandir.
      *
      * @var array<class-string, list<string>>
      */
     private const NEUTRAL = [
-        AssistantTurnRunner::class => ['client', 'transcript', 'summary'],
-        AssistantMessageSender::class => ['limit', 'settings', 'mentionLabels'],
+        AssistantTurnRunner::class => ['client', 'transcript', 'summary', 'attachments'],
+        AssistantMessageSender::class => ['limit', 'settings', 'mentionLabels', 'attachments'],
         ConfirmationExecutor::class => ['mark', 'limit'],
     ];
 

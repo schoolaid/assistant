@@ -5,6 +5,7 @@ namespace SchoolAid\Assistant\Services\Agent;
 use SchoolAid\Assistant\Enums\AssistantMessageKindEnum;
 use SchoolAid\Assistant\Models\AssistantConversation;
 use SchoolAid\Assistant\Models\AssistantMessage;
+use SchoolAid\Assistant\Services\Attachments\AssistantAttachments;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use stdClass;
 
@@ -46,6 +47,11 @@ use stdClass;
  *   quitarlo el mensaje queda solo con bloques `thinking`, tampoco va el mensaje.
  * - Un `tool_use` que quedó sin `tool_result` (el turno falló a medias) recibe uno de error:
  *   sin él, la API rechaza la conversación entera.
+ * - Un `attachment_ref` (un archivo que la persona adjuntó) se cambia por su bloque `image` o `document`, o por un
+ *   texto fijo si el archivo venció, la API lo rechazó o ya no está, o si la llave global de los adjuntos está
+ *   apagada ({@see AssistantAttachments::expand()}). Siempre los mismos bytes del derivado: el prefijo no cambia.
+ *   Ningún `attachment_ref` llega a la API. Las filas de los archivos se leen en una consulta por llamada y cada
+ *   archivo del disco una vez por paso.
  *
  * Los demás `server_tool_use`, los `tool_search_tool_result` de la búsqueda de tools y los `web_fetch_tool_result` de
  * los links leídos ({@see WebFetchTool}) van tal cual: nunca llevan `tool_result` nuestro. Las respuestas que citan un
@@ -65,8 +71,10 @@ class ConversationTranscript
      */
     private const PANEL_ONLY_KINDS = [AssistantMessageKindEnum::Confirmation, AssistantMessageKindEnum::Choices, AssistantMessageKindEnum::Chart, AssistantMessageKindEnum::File, AssistantMessageKindEnum::Error];
 
-    public function __construct(private readonly ConversationSummary $summary)
-    {
+    public function __construct(
+        private readonly ConversationSummary $summary,
+        private readonly AssistantAttachments $attachments,
+    ) {
     }
 
     private const THINKING_TYPES = ['thinking', 'redacted_thinking'];
@@ -92,6 +100,8 @@ class ConversationTranscript
             $stored[] = ['role' => $message->role, 'content' => $this->storedBlocks($message->content)];
         }
 
+        $stored = $this->withAttachments($stored);
+
         if (! $webFetch) {
             $stored = array_map(fn (array $message): array => [...$message, 'content' => $this->withoutFetches($message['content'])], $stored);
         }
@@ -99,6 +109,38 @@ class ConversationTranscript
         $messages = $this->mergeNeighbours($this->withoutClosedServerToolUses($this->mergeNeighbours($stored), $beforeMessageId === null));
 
         return $this->answerDanglingToolUses($messages);
+    }
+
+    /**
+     * Cada `attachment_ref` cambiado por su bloque real o su texto fijo.
+     *
+     * @param  list<array{role: string, content: list<array<string, mixed>>}>  $messages
+     * @return list<array{role: string, content: list<array<string, mixed>>}>
+     */
+    private function withAttachments(array $messages): array
+    {
+        $ids = [];
+
+        foreach ($messages as $message) {
+            $ids = [...$ids, ...AssistantAttachments::refIds($message['content'])];
+        }
+
+        if ($ids === []) {
+            return $messages;
+        }
+
+        $rows = $this->attachments->rows($ids);
+
+        foreach ($messages as $index => $message) {
+            $messages[$index]['content'] = array_map(
+                fn (array $block): array => ($block['type'] ?? null) === AssistantAttachments::REF_TYPE
+                    ? $this->attachments->expand($rows->get((string) ($block['attachment_id'] ?? '')))
+                    : $block,
+                $message['content'],
+            );
+        }
+
+        return $messages;
     }
 
     /**

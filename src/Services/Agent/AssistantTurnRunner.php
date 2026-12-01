@@ -25,6 +25,7 @@ use SchoolAid\Assistant\Contracts\OutputRequests;
 use SchoolAid\Assistant\Services\Tools\ToolBridge;
 use SchoolAid\Assistant\Jobs\BuildAssistantExport;
 use SchoolAid\Assistant\Models\AssistantExport;
+use SchoolAid\Assistant\Services\Attachments\AssistantAttachments;
 use SchoolAid\Assistant\Services\Tools\ToolCallResult;
 use SchoolAid\Assistant\Support\ConversationLimit;
 use Carbon\CarbonInterface;
@@ -137,6 +138,7 @@ class AssistantTurnRunner
         private readonly LinkReading $links,
         private readonly WritePreviews $previews,
         private readonly ConversationSummary $summary,
+        private readonly AssistantAttachments $attachments,
     ) {
     }
 
@@ -220,7 +222,7 @@ class AssistantTurnRunner
             $turn,
             $this->transcript->toApiMessages($turn->conversation, null, $fetchHistory),
             $webFetch,
-        ));
+        ), (int) $turn->conversation_id);
         $this->budget->recordTurnUsage($response, $context);
 
         return match ($response->stopReason) {
@@ -353,11 +355,54 @@ class AssistantTurnRunner
      * sigue, sin leer links. Si la tool iba declarada, {@see LinkReading::rejected()} la deja de ofrecer y avisa. Sin
      * nada que quitar, el mismo 400 se propaga sin repetir el pedido.
      *
+     * Con `$conversationId` (la llamada normal del turno, no la del resumen), los archivos adjuntos: si el pedido llevaba
+     * archivos que la API todavía no aceptó (los del mensaje que abrió el turno) y responde 400 o 413, esos archivos
+     * quedan `rejected` ({@see AssistantAttachments::reject()}) y el pedido se repite una vez, ya con el texto fijo en su
+     * lugar: la conversación no queda sin salida por un archivo. Va después de la lectura de links y no cuenta como
+     * iteración (es la misma llamada). Un segundo rechazo, o un 400 sin archivos nuevos, sigue el camino de siempre
+     * ({@see self::step()}). Una respuesta 200 los da por aceptados: un 400 posterior ya no es culpa de ellos.
+     *
      * @param  Closure(bool, bool): array<string, mixed>  $payload
      *
      * @throws AnthropicRequestFailed
      */
-    private function callModel(Closure $payload): AnthropicResponse
+    private function callModel(Closure $payload, ?int $conversationId = null): AnthropicResponse
+    {
+        if ($conversationId === null) {
+            return $this->callModelOnce($payload);
+        }
+
+        try {
+            $response = $this->callModelOnce($payload);
+        } catch (AnthropicRequestFailed $failure) {
+            $pending = $failure->status === 400 || $failure->exceedsRequestLimits() ? $this->attachments->pendingIn($conversationId) : collect();
+
+            if ($pending->isEmpty()) {
+                throw $failure;
+            }
+
+            Log::warning('Anthropic rejected a request with new assistant attachments; they are marked rejected and the call is retried without them.', [
+                'conversation_id' => $conversationId,
+                'attachments' => $pending->pluck('id')->all(),
+                'status' => $failure->status,
+                'error' => Str::limit($failure->getMessage(), 500),
+            ]);
+
+            $this->attachments->reject($pending, 'api: '.$failure->getMessage());
+            $response = $this->callModelOnce($payload);
+        }
+
+        $this->attachments->accept($conversationId);
+
+        return $response;
+    }
+
+    /**
+     * @param  Closure(bool, bool): array<string, mixed>  $payload
+     *
+     * @throws AnthropicRequestFailed
+     */
+    private function callModelOnce(Closure $payload): AnthropicResponse
     {
         $webFetch = $this->links->offered();
         $request = $payload($webFetch, true);

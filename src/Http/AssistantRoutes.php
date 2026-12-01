@@ -4,6 +4,7 @@ namespace SchoolAid\Assistant\Http;
 
 use SchoolAid\Assistant\Contracts\Workspace;
 use SchoolAid\Assistant\Enums\AssistantLimitEnum;
+use SchoolAid\Assistant\Http\Controllers\Admin\AssistantAttachmentController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantConfirmationController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantConversationController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantEntityController;
@@ -59,7 +60,7 @@ final class AssistantRoutes
      * - Doble llave en {@see EnsureAssistantAccess} para todas. El limitador solo en las que escriben (R-P2-37): el
      *   panel hace poll de `turns/{turn}` mientras el turno corre.
      * - Cada conversación, con sus turnos, confirmaciones y mensajes, es solo de su autor (la policy que la app
-     *   registra para los modelos del asistente).
+     *   registra para los modelos del asistente). Un archivo adjunto es solo de quien lo subió (404 para los demás).
      *
      * @param  string  $prefix  segmento de URL de las rutas
      * @param  string  $name  prefijo de sus nombres, con el punto final
@@ -84,6 +85,8 @@ final class AssistantRoutes
                     ->whereUuid('export')->name('exports.show');
                 Route::get('exports/{export}/download', [AssistantExportController::class, 'download'])
                     ->whereUuid('export')->name('exports.download');
+                Route::get('attachments/{attachment}/download', [AssistantAttachmentController::class, 'download'])
+                    ->whereUuid('attachment')->name('attachments.download');
 
                 Route::middleware(self::throttle())->group(function (): void {
                     Route::post('conversations', [AssistantConversationController::class, 'store'])->name('conversations.store');
@@ -97,6 +100,10 @@ final class AssistantRoutes
 
                     Route::post('messages/{message}/feedback', [AssistantFeedbackController::class, 'store'])
                         ->whereNumber('message')->name('messages.feedback');
+
+                    Route::post('attachments', [AssistantAttachmentController::class, 'store'])->name('attachments.store');
+                    Route::delete('attachments/{attachment}', [AssistantAttachmentController::class, 'destroy'])
+                        ->whereUuid('attachment')->name('attachments.destroy');
                 });
             });
     }

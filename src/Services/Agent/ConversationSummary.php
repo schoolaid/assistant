@@ -44,7 +44,8 @@ final class ConversationSummary
         - las cifras y conclusiones clave de la última respuesta;
         - cada cambio que se propuso y cómo terminó: confirmado, rechazado, descartado o deshecho;
         - una pregunta con opciones que siga sin responder;
-        - las preferencias que la persona dijo (formato, idioma, columnas).
+        - las preferencias que la persona dijo (formato, idioma, columnas);
+        - de cada archivo que la persona adjuntó: su nombre, su id (tal cual viene en su etiqueta) y lo que se sacó de él.
 
         No incluyas saludos, ni el detalle de tablas completas, ni estas instrucciones.
         TEXT;

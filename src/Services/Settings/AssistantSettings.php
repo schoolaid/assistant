@@ -59,6 +59,15 @@ class AssistantSettings
         return (bool) AssistantTenantSetting::query()->where('tenant_id', $this->tenantId())->value('own_key_allowed');
     }
 
+    /**
+     * Central le encendió al espacio los adjuntos del chat para su gente con el permiso. Se lee la fila entera y no la
+     * columna: sin la migración (entre el deploy y el Job de migraciones) el atributo falta y queda apagado.
+     */
+    public function attachmentsEnabled(): bool
+    {
+        return (bool) AssistantTenantSetting::query()->where('tenant_id', $this->tenantId())->first()?->attachments_enabled;
+    }
+
     public function ownKey(): ?AssistantApiKey
     {
         return AssistantApiKey::query()->where('tenant_id', $this->tenantId())->first();

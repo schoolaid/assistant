@@ -36,6 +36,44 @@ return [
         'assistant_choice_not_available' => 'Esa opción ya no se puede elegir. Escribe tu respuesta o pide las opciones de nuevo.',
         'assistant_api_key_invalid' => 'La llave de API del market dejó de funcionar. Quien administra el asistente tiene que cambiarla o quitarla en su configuración.',
         'assistant_mention_not_available' => 'Uno de los registros adjuntos ya no está disponible. Quítalo y vuelve a enviar.',
+        'assistant_attachments_denied' => 'No tienes permiso para adjuntar archivos en el asistente.',
+        'assistant_attachments_per_hour' => 'Llegaste al máximo de :max archivos por hora. Intenta de nuevo más tarde.',
+        'assistant_attachment_count_failed' => 'No pude revisar el archivo ahora; intenta de nuevo.',
+        'assistant_attachment_in_use' => 'Este archivo ya va en un mensaje: no se puede quitar.',
+        'assistant_attachment_expired' => 'Este archivo ya no está disponible: los archivos se borran a los 30 días.',
+        'assistant_attachment_not_available' => 'Uno o más archivos ya no se pueden enviar: quítalos y vuelve a subirlos.',
+        'assistant_attachments_too_long' => 'Los archivos juntos son demasiado largos para un mensaje (≈ :tokens tokens; el máximo es :max). Mándalos en mensajes separados.',
+        'assistant_attachments_too_heavy' => 'Los archivos juntos pesan demasiado para un mensaje (≈ :size al mandarlos; el máximo es :max). Mándalos en mensajes separados.',
+        'assistant_attachments_dont_fit' => 'Este archivo no cabe en lo que queda de la conversación: empieza una nueva y adjúntalo ahí.',
+    ],
+
+    /*
+    | Archivos adjuntos del chat: por qué no se guardó un archivo (el `message` del 422 de la subida, que el panel
+    | muestra en el chip). Los textos que lee el modelo (la etiqueta, el aviso de un archivo no disponible) no van aquí:
+    | son fijos en el código porque viajan en el historial que se reenvía en cada paso.
+    */
+    'attachments' => [
+        'rejections' => [
+            'type' => 'Este tipo de archivo no se puede adjuntar. Se aceptan imágenes (JPG, PNG, WebP, GIF), PDF, Word (.docx), Excel (.xlsx), CSV y texto (.txt, .md).',
+            'type_mismatch' => 'El archivo no es un :extension de verdad: su contenido es de otro tipo.',
+            'too_large' => 'Pesa :size; el máximo es :max.',
+            'too_large_uncompressed' => 'El archivo descomprimido es demasiado grande para leerlo (el máximo es :max).',
+            'too_many_pixels' => 'La imagen es demasiado grande (:width × :height px): achícala y vuelve a adjuntarla.',
+            'empty' => 'El archivo está vacío.',
+            'encrypted_pdf' => 'El PDF tiene contraseña: quítasela y vuelve a adjuntarlo.',
+            'protected_office' => 'El archivo tiene contraseña o es de un formato viejo (.doc, .xls): guárdalo como .docx o .xlsx sin contraseña.',
+            'damaged' => 'No pude abrir el archivo: parece dañado o incompleto.',
+            'image' => 'No pude leer la imagen: parece dañada o incompleta.',
+            'encoding' => 'No pude leer el texto: guárdalo como UTF-8 y vuelve a adjuntarlo.',
+            'no_text' => 'No encontré texto que leer en el archivo (las imágenes de un documento no se leen).',
+            'api' => 'El asistente no puede leer este archivo: puede estar dañado o en un formato que no reconoce.',
+            'pages' => 'Tiene :pages páginas; el máximo es :max.',
+            'estimated_pages' => 'Es demasiado largo para leerlo de una vez (≈ :pages páginas; el máximo es :max).',
+            'rows' => 'Tiene :rows filas; el máximo es :max.',
+            'cells' => 'La hoja es demasiado grande para leerla (el máximo es :max celdas).',
+            'tokens' => 'Es demasiado largo para leerlo de una vez (≈ :tokens tokens; el máximo es :max).',
+            'request_bytes' => 'Pesa demasiado para mandárselo al asistente (≈ :size al mandarlo; el máximo es :max).',
+        ],
     ],
 
     /*
@@ -74,6 +112,13 @@ return [
         'comment_string' => 'El comentario debe ser texto.',
         'comment_max' => 'El comentario no puede pasar de 1000 caracteres.',
         'feedback_not_an_answer' => 'Solo se califican las respuestas del asistente.',
+        'attachment_file_required' => 'Elige un archivo.',
+        'attachment_file_invalid' => 'El archivo no se pudo subir.',
+        'attachments_list' => 'Los archivos adjuntos deben ir en una lista.',
+        'attachments_max' => 'No se pueden adjuntar más de :max archivos a un mensaje.',
+        'attachments_invalid' => 'Uno de los archivos adjuntos no es válido.',
+        'attachments_distinct' => 'Un archivo está adjunto dos veces.',
+        'attachments_with_choice' => 'Elige una opción o manda archivos, no los dos.',
     ],
 
     /*

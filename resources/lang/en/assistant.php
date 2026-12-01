@@ -36,6 +36,42 @@ return [
         'assistant_choice_not_available' => 'That option can no longer be chosen. Write your answer or ask for the options again.',
         'assistant_api_key_invalid' => 'The market API key stopped working. Whoever manages the assistant has to replace or remove it in its settings.',
         'assistant_mention_not_available' => 'One of the attached records is no longer available. Remove it and send again.',
+        'assistant_attachments_denied' => 'You do not have permission to attach files in the assistant.',
+        'assistant_attachments_per_hour' => 'You reached the limit of :max files per hour. Try again later.',
+        'assistant_attachment_count_failed' => 'I could not check the file right now; try again.',
+        'assistant_attachment_in_use' => 'This file is already in a message: it cannot be removed.',
+        'assistant_attachment_expired' => 'This file is no longer available: files are deleted after 30 days.',
+        'assistant_attachment_not_available' => 'One or more files can no longer be sent: remove them and upload them again.',
+        'assistant_attachments_too_long' => 'Together, the files are too long for one message (≈ :tokens tokens; the maximum is :max). Send them in separate messages.',
+        'assistant_attachments_too_heavy' => 'Together, the files are too heavy for one message (≈ :size when sent; the maximum is :max). Send them in separate messages.',
+        'assistant_attachments_dont_fit' => 'This file does not fit in what is left of the conversation: start a new one and attach it there.',
+    ],
+
+    /*
+    | Chat attachments: why a file was not saved (the `message` of the upload 422, shown by the panel in the chip).
+    */
+    'attachments' => [
+        'rejections' => [
+            'type' => 'This kind of file cannot be attached. Images (JPG, PNG, WebP, GIF), PDF, Word (.docx), Excel (.xlsx), CSV and text (.txt, .md) are accepted.',
+            'type_mismatch' => 'The file is not a real :extension: its content is of another kind.',
+            'too_large' => 'It weighs :size; the maximum is :max.',
+            'too_large_uncompressed' => 'The uncompressed file is too large to read (the maximum is :max).',
+            'too_many_pixels' => 'The image is too large (:width × :height px): make it smaller and attach it again.',
+            'empty' => 'The file is empty.',
+            'encrypted_pdf' => 'The PDF has a password: remove it and attach the file again.',
+            'protected_office' => 'The file has a password or is in an old format (.doc, .xls): save it as .docx or .xlsx without a password.',
+            'damaged' => 'I could not open the file: it seems damaged or incomplete.',
+            'image' => 'I could not read the image: it seems damaged or incomplete.',
+            'encoding' => 'I could not read the text: save it as UTF-8 and attach it again.',
+            'no_text' => 'I found no text to read in the file (images inside a document are not read).',
+            'api' => 'The assistant cannot read this file: it may be damaged or in a format it does not recognize.',
+            'pages' => 'It has :pages pages; the maximum is :max.',
+            'estimated_pages' => 'It is too long to read at once (≈ :pages pages; the maximum is :max).',
+            'rows' => 'It has :rows rows; the maximum is :max.',
+            'cells' => 'The sheet is too large to read (the maximum is :max cells).',
+            'tokens' => 'It is too long to read at once (≈ :tokens tokens; the maximum is :max).',
+            'request_bytes' => 'It is too heavy to send to the assistant (≈ :size when sent; the maximum is :max).',
+        ],
     ],
 
     /*
@@ -74,6 +110,13 @@ return [
         'comment_string' => 'The comment must be text.',
         'comment_max' => 'The comment cannot be longer than 1000 characters.',
         'feedback_not_an_answer' => 'Only the answers of the assistant can be rated.',
+        'attachment_file_required' => 'Choose a file.',
+        'attachment_file_invalid' => 'The file could not be uploaded.',
+        'attachments_list' => 'Attached files must be a list.',
+        'attachments_max' => 'A message cannot carry more than :max files.',
+        'attachments_invalid' => 'One of the attached files is not valid.',
+        'attachments_distinct' => 'A file is attached twice.',
+        'attachments_with_choice' => 'Choose an option or send files, not both.',
     ],
 
     /*

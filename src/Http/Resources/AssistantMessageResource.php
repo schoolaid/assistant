@@ -3,6 +3,7 @@
 namespace SchoolAid\Assistant\Http\Resources;
 
 use SchoolAid\Assistant\Contracts\EntityLabels;
+use SchoolAid\Assistant\Models\AssistantAttachment;
 use SchoolAid\Assistant\Models\AssistantExport;
 use SchoolAid\Assistant\Enums\AssistantMessageKindEnum;
 use SchoolAid\Assistant\Models\AssistantConfirmation;
@@ -22,6 +23,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `entities`: los registros que la persona adjuntó al mensaje ({@see AssistantMentions}, la forma de
  * {@see AssistantEntityResource}), etiquetados al leer: uno que ya no se puede ver deja de salir. `[]` si no tiene.
  *
+ * `attachments`: los archivos que la persona adjuntó ({@see AssistantAttachmentResource::brief()}), en el orden en que
+ * los mandó, con su `status` (`ready`, `rejected`, `expired`) y `download_url` null si ya no se baja. `[]` si no tiene.
+ * Una colección los carga para todos sus mensajes en una consulta.
+ *
  * Una colección de mensajes etiqueta de una vez los adjuntos de todos sus mensajes y los `entities` de todas sus
  * tarjetas ({@see self::newCollection()}): una consulta por tipo de registro, no por mensaje ni por tarjeta.
  *
@@ -38,6 +43,11 @@ class AssistantMessageResource extends JsonResource
      * @var list<array{type: string, resource: string, id: int, date: string|null, label: string, detail: string|null, created: bool}>|null
      */
     private ?array $mentionEntities = null;
+
+    /**
+     * @var list<AssistantAttachment>|null
+     */
+    private ?array $attachmentRows = null;
 
     /**
      * Los adjuntos de todos los mensajes y los `entities` de las tarjetas con su confirmación ya cargada
@@ -62,6 +72,12 @@ class AssistantMessageResource extends JsonResource
             }
         }
 
+        $files = self::attachmentsByMessage($collection->collection->map(fn (self $message) => $message->resource)->all());
+
+        foreach ($collection->collection as $message) {
+            $message->attachmentRows = $files[(int) $message->resource->id] ?? [];
+        }
+
         foreach (app(EntityLabels::class)->labelEach($lists) as $key => $entities) {
             [$list, $index] = explode('.', (string) $key, 2);
             $message = $collection->collection[(int) $index];
@@ -77,7 +93,7 @@ class AssistantMessageResource extends JsonResource
     }
 
     /**
-     * @return array{id: int, role: string, kind: string, text: string|null, entities: AnonymousResourceCollection, confirmation: AssistantConfirmationResource|null, choices: array{question: string, options: list<array{id: string, label: string, detail: string|null, selectable: bool}>}|null, chart: array<string, mixed>|null, file: AssistantExportResource|null, helpful: bool|null, created_at: string|null}
+     * @return array{id: int, role: string, kind: string, text: string|null, entities: AnonymousResourceCollection, attachments: list<array<string, mixed>>, confirmation: AssistantConfirmationResource|null, choices: array{question: string, options: list<array{id: string, label: string, detail: string|null, selectable: bool}>}|null, chart: array<string, mixed>|null, file: AssistantExportResource|null, helpful: bool|null, created_at: string|null}
      */
     public function toArray(Request $request): array
     {
@@ -89,6 +105,10 @@ class AssistantMessageResource extends JsonResource
             'kind' => $this->kind->value,
             'text' => $this->display_text,
             'entities' => AssistantEntityResource::collection($this->mentionEntities ?? $this->labelMentions()),
+            'attachments' => array_map(
+                fn (AssistantAttachment $file): array => (new AssistantAttachmentResource($file))->brief()->toArray($request),
+                $this->attachmentRows ?? (self::attachmentsByMessage([$this->resource])[(int) $this->id] ?? []),
+            ),
             'confirmation' => $confirmation === null ? null : $this->confirmationResource($confirmation),
             'choices' => $this->kind === AssistantMessageKindEnum::Choices ? $this->choicesForPanel() : null,
             'chart' => $this->kind === AssistantMessageKindEnum::Chart ? ((array) $this->resource->payload)['chart'] ?? null : null,
@@ -96,6 +116,41 @@ class AssistantMessageResource extends JsonResource
             'helpful' => $this->helpful,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Los archivos de unos mensajes `user`, por id de mensaje y en el orden de su `payload.attachments`, en una consulta.
+     *
+     * @param  list<AssistantMessage>  $messages
+     * @return array<int, list<AssistantAttachment>>
+     */
+    private static function attachmentsByMessage(array $messages): array
+    {
+        $order = [];
+
+        foreach ($messages as $message) {
+            $ids = $message->role === 'user' ? (array) (((array) $message->payload)['attachments'] ?? []) : [];
+
+            if ($ids !== []) {
+                $order[(int) $message->id] = array_values(array_map('strval', $ids));
+            }
+        }
+
+        if ($order === []) {
+            return [];
+        }
+
+        $rows = AssistantAttachment::query()->whereIn('message_id', array_keys($order))->get()->keyBy('id');
+        $byMessage = [];
+
+        foreach ($order as $messageId => $ids) {
+            $byMessage[$messageId] = array_values(array_filter(array_map(
+                fn (string $id): ?AssistantAttachment => $rows->get($id),
+                $ids,
+            )));
+        }
+
+        return $byMessage;
     }
 
     /**
