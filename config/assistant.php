@@ -110,6 +110,74 @@ return [
     ],
 
     /*
+    | Files and images a person attaches in the chat (AssistantAttachmentUploader): checked, prepared
+    | and counted with `count_tokens` on upload, stored once on the private `disk` (the original and
+    | what the model reads) and sent by reference: the transcript puts the real block in every step.
+    |
+    | - `enabled` is the default of the global switch: it rules while nobody saves one on the
+    |   platform table `<name>_global_settings` (AssistantGlobalSettings::setAttachmentsEnabled());
+    |   once saved, the row rules, to switch on and to switch off. Off, nobody attaches, and what a
+    |   conversation already sent reaches the model as a fixed text instead of the file.
+    | - With it on, the platform's people (AttachmentGate::isPlatformStaff(), profile `extended`)
+    |   attach anywhere; in a workspace with `tenant_settings.attachments_enabled`, whoever has the
+    |   app's permission (AttachmentGate::hasAttachPermission(), profile `standard`).
+    | - `per_hour`: uploads per person and hour. `orphan_hours`: what was uploaded and never sent is
+    |   deleted. `ttl_days`: what was sent expires (`assistant:prune`).
+    | - `pdf_tokens_per_page`: when the pages of a PDF cannot be counted, its cap is
+    |   `max_pdf_pages` × this, in tokens.
+    | - `memory_limit`: raised (never lowered) for a step of the turn and for an upload while the
+    |   switch is on: a step builds the whole history, every PDF and image in base64.
+    | - Profiles: `max_request_bytes_per_message` / `max_conversation_request_bytes` cap what the
+    |   files add to the body of each request; `max_conversation_input_tokens` null = the global
+    |   `max_conversation_input_tokens`.
+    */
+    'attachments' => [
+        'enabled' => (bool) env('ASSISTANT_ATTACHMENTS_ENABLED', false),
+        'disk' => env('ASSISTANT_ATTACHMENTS_DISK', 's3'),
+        'directory' => 'assistant-attachments',
+        'ttl_days' => 30,
+        'orphan_hours' => 24,
+        'per_hour' => 30,
+        'image_max_edge' => 2000,
+        'image_max_pixels' => 40000000,
+        'pdf_tokens_per_page' => 4500,
+        'docx_max_uncompressed_bytes' => 50 * 1024 * 1024,
+        'xlsx_max_cells' => 200000,
+        'memory_limit' => env('ASSISTANT_ATTACHMENTS_MEMORY_LIMIT', '384M'),
+        'types' => [
+            'image' => ['extensions' => ['jpg', 'jpeg', 'png', 'webp', 'gif'], 'mimes' => ['image/jpeg', 'image/png', 'image/webp', 'image/gif']],
+            'pdf' => ['extensions' => ['pdf'], 'mimes' => ['application/pdf']],
+            'docx' => ['extensions' => ['docx'], 'mimes' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip']],
+            'sheet' => ['extensions' => ['xlsx', 'csv'], 'mimes' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip', 'text/csv', 'text/plain']],
+            'text' => ['extensions' => ['txt', 'md'], 'mimes' => ['text/plain', 'text/markdown']],
+        ],
+        'profiles' => [
+            'standard' => [
+                'max_bytes' => 10 * 1024 * 1024,
+                'max_text_bytes' => 1024 * 1024,
+                'max_files' => 5,
+                'max_pdf_pages' => 20,
+                'max_sheet_rows' => 2000,
+                'max_tokens_per_message' => 90000,
+                'max_conversation_input_tokens' => null,
+                'max_request_bytes_per_message' => 20 * 1024 * 1024,
+                'max_conversation_request_bytes' => 32 * 1024 * 1024,
+            ],
+            'extended' => [
+                'max_bytes' => 25 * 1024 * 1024,
+                'max_text_bytes' => 5 * 1024 * 1024,
+                'max_files' => 5,
+                'max_pdf_pages' => 60,
+                'max_sheet_rows' => 10000,
+                'max_tokens_per_message' => 300000,
+                'max_conversation_input_tokens' => 400000,
+                'max_request_bytes_per_message' => 40 * 1024 * 1024,
+                'max_conversation_request_bytes' => 64 * 1024 * 1024,
+            ],
+        ],
+    ],
+
+    /*
     | How the model reads the engine's own tools, by name: `offer-choices`, `show-chart`,
     | `export-file`, `export-document`, and `web_fetch` (what it is told about links, at the end of
     | the system prompt while links are on). The engine's descriptions talk about MarketAid (customers,

@@ -11,8 +11,8 @@ use SchoolAid\Assistant\Models\AssistantUsage;
 use SchoolAid\Assistant\Models\Scopes\WorkspaceScope;
 use SchoolAid\Assistant\Support\AssistantNaming;
 
-const WORKSPACE_TABLES = ['conversations', 'turns', 'messages', 'confirmations', 'exports'];
-const PLATFORM_TABLES = ['usage', 'user_usage', 'api_keys', 'limits', 'tenant_settings'];
+const WORKSPACE_TABLES = ['conversations', 'turns', 'messages', 'confirmations', 'exports', 'attachments'];
+const PLATFORM_TABLES = ['usage', 'user_usage', 'api_keys', 'limits', 'tenant_settings', 'global_settings'];
 
 /**
  * A confirmation with its message, turn and conversation, all created inside one workspace.
