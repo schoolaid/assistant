@@ -169,6 +169,8 @@ read and its citations, stored and sent back like any other block.
   of the history, so the turn still answers. `LinkReading::rejected()` is called: `AssistantLinks`
   marks the row (`links_unavailable_at`, `links_last_error`) and stops offering the tool for
   `links.retry_after_hours` (24), then tries again. Turning the switch on again clears the mark.
+  The error is kept cut to the 500 characters of `links_last_error` (by character, never splitting
+  UTF-8), so a long 400 still leaves the mark on a strict MySQL.
 - **Switching it off** keeps what was read in the history; the API accepts it without the tool.
 
 ## Files and images in the chat
@@ -249,6 +251,21 @@ or a document) in every step of the turn, so the history is never stored in base
 `tests/SingleDatabase/AttachmentsTest.php` runs it as a single-database app: the default gate, the
 global switch, uploads and sends that stay in their workspace, the real block in the step, pruning
 and the migrations.
+
+## Upgrading from 0.5.0
+
+0.5.1 fixes one engine bug: Anthropic's error was stored with `Str::limit($error, 500)`, which
+returns up to 503 characters, in a `varchar(500)` column. On a strict MySQL (SchoolAid's and
+MarketAid's, also in production) a long error was not stored, so:
+
+- a long 400 rejecting `web_fetch` (659 characters with a wrong `links.tool_version`) did not leave
+  the mark on `<name>_tenant_settings`: the workspace kept offering the tool and every API call paid
+  a 400 before the retry without it (the turn still answered);
+- a long 401/403 did not leave the key `invalid` on `<name>_api_keys`.
+
+Both now keep at most 500 characters (497 and `...`), cut by character, so a multibyte error stays
+valid UTF-8. `tests/SingleDatabase/LongErrorsTest.php` checks it with errors of more than 600
+characters. Nothing to do in the app: no migration, no contract, no translation, no config.
 
 ## Upgrading from 0.4.x
 
