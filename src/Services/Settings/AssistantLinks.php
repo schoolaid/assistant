@@ -25,6 +25,10 @@ use Illuminate\Support\Str;
  */
 class AssistantLinks implements LinkReading
 {
+    /**
+     * El ancho de `links_last_error` (`varchar(500)`). `Str::limit()` agrega `...` después del corte, así que se corta
+     * tres antes: con MySQL estricto, un error más largo no se guarda y la marca de rechazo no queda.
+     */
     private const MAX_ERROR_CHARS = 500;
 
     public function offered(): bool
@@ -44,7 +48,7 @@ class AssistantLinks implements LinkReading
      */
     public function markUnavailable(string $error): AssistantTenantSetting
     {
-        $error = Str::limit($error, self::MAX_ERROR_CHARS);
+        $error = Str::limit($error, self::MAX_ERROR_CHARS - 3);
 
         Log::warning('Anthropic rejected the web_fetch tool: the assistant stops reading links for a while.', [
             'place' => AssistantPlace::key(),

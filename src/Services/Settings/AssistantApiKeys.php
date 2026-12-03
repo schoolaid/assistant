@@ -22,6 +22,10 @@ class AssistantApiKeys
 {
     private const VERIFY_TIMEOUT_SECONDS = 15;
 
+    /**
+     * El ancho de `last_error` (`varchar(500)`). `Str::limit()` agrega `...` después del corte, así que se corta
+     * tres antes: con MySQL estricto, un error más largo no se guarda y la llave no queda `invalid`.
+     */
     private const MAX_ERROR_CHARS = 500;
 
     public function __construct(private readonly AssistantLinks $links)
@@ -73,7 +77,7 @@ class AssistantApiKeys
     {
         AssistantApiKey::query()->whereKey($key->getKey())->update([
             'status' => AssistantApiKeyStatusEnum::Invalid->value,
-            'last_error' => Str::limit($error, self::MAX_ERROR_CHARS),
+            'last_error' => Str::limit($error, self::MAX_ERROR_CHARS - 3),
         ]);
     }
 
