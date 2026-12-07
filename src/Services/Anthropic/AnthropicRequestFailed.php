@@ -2,6 +2,7 @@
 
 namespace SchoolAid\Assistant\Services\Anthropic;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -41,6 +42,85 @@ class AnthropicRequestFailed extends RuntimeException
         'context length',
         'context limit',
     ];
+
+    /**
+     * Cómo dice un 400 que la llave llegó al límite de gasto de su organización o de su workspace, en minúsculas. La doc
+     * oficial (Errors, leída el 2026-12-05) dice que se responde 400 al llegar a un límite de gasto puesto por la
+     * organización o el workspace, sin dar el texto; el texto «You have reached your specified (workspace) API usage
+     * limits… You will regain access on <fecha> at <hora> UTC» sale de referencias de errores y de logs públicos.
+     *
+     * @var list<string>
+     */
+    private const USAGE_LIMIT_MESSAGE_PATTERNS = ['usage limit'];
+
+    /**
+     * Cómo dice un 400 que la organización se quedó sin crédito prepagado, en minúsculas.
+     *
+     * @var list<string>
+     */
+    private const NO_CREDIT_MESSAGE_PATTERNS = ['credit balance is too low'];
+
+    /**
+     * Cuánto se salta una llave sin crédito antes de volver a probarla: el crédito no vuelve en una fecha, vuelve cuando
+     * alguien lo recarga.
+     */
+    private const NO_CREDIT_RETRY_HOURS = 24;
+
+    /**
+     * La llave llegó al límite de gasto que le pusieron en la consola de Anthropic: un 400 cuyo mensaje lo dice.
+     */
+    public function reachedUsageLimit(): bool
+    {
+        return $this->status === 400 && Str::contains(Str::lower($this->getMessage()), self::USAGE_LIMIT_MESSAGE_PATTERNS);
+    }
+
+    /**
+     * La organización de la llave se quedó sin crédito prepagado: un 400 cuyo mensaje lo dice.
+     */
+    public function lacksCredit(): bool
+    {
+        return $this->status === 400 && Str::contains(Str::lower($this->getMessage()), self::NO_CREDIT_MESSAGE_PATTERNS);
+    }
+
+    /**
+     * Desde cuándo se puede volver a usar la llave, o null si la falla no es de límite ni de crédito. Sin crédito, un día
+     * después de `$now`. Con límite, la fecha que trae el mensaje (UTC) si es posterior a `$now`; si no la trae o no se
+     * puede leer, el 1 del mes siguiente a las 00:00 UTC, cuando se reinicia un límite mensual.
+     */
+    public function availableAgainAt(CarbonImmutable $now): ?CarbonImmutable
+    {
+        if ($this->lacksCredit()) {
+            return $now->addHours(self::NO_CREDIT_RETRY_HOURS);
+        }
+
+        if (! $this->reachedUsageLimit()) {
+            return null;
+        }
+
+        $stated = $this->statedResetAt();
+
+        return $stated !== null && $stated->greaterThan($now) ? $stated : $now->utc()->startOfMonth()->addMonth();
+    }
+
+    /**
+     * La fecha (y la hora, si viene) del mensaje, en UTC; null si no hay una fecha válida.
+     */
+    private function statedResetAt(): ?CarbonImmutable
+    {
+        if (preg_match('/(\d{4})-(\d{2})-(\d{2})(?:\s*(?:at|T)?\s*(\d{2}):(\d{2}))?/i', $this->getMessage(), $match) !== 1) {
+            return null;
+        }
+
+        [$year, $month, $day] = [(int) $match[1], (int) $match[2], (int) $match[3]];
+        $hour = isset($match[4]) ? (int) $match[4] : 0;
+        $minute = isset($match[5]) ? (int) $match[5] : 0;
+
+        if (! checkdate($month, $day, $year) || $hour > 23 || $minute > 59) {
+            return null;
+        }
+
+        return CarbonImmutable::create($year, $month, $day, $hour, $minute, 0, 'UTC');
+    }
 
     /**
      * Cómo nombra el mensaje de un 400 a la lectura de links (la tool `web_fetch`), en minúsculas.

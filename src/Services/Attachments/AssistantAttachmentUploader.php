@@ -6,6 +6,7 @@ use SchoolAid\Assistant\Enums\AssistantAttachmentKindEnum;
 use SchoolAid\Assistant\Enums\AssistantAttachmentStatusEnum;
 use SchoolAid\Assistant\Models\AssistantAttachment;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicApiKeyRejected;
+use SchoolAid\Assistant\Services\Anthropic\AnthropicKeysExhausted;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicMessagesClient;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicRequestFailed;
 use SchoolAid\Assistant\Services\AssistantRequestRefused;
@@ -124,6 +125,8 @@ class AssistantAttachmentUploader
             return $this->client->countTokens(['messages' => [['role' => 'user', 'content' => [$block]]]]);
         } catch (AnthropicApiKeyRejected) {
             throw AssistantRequestRefused::apiKeyInvalid();
+        } catch (AnthropicKeysExhausted) {
+            throw AssistantRequestRefused::attachmentCountFailed();
         } catch (AnthropicRequestFailed $failure) {
             if ($failure->status === 400 || $failure->status === 413) {
                 Log::warning('Anthropic count_tokens rejected an assistant attachment.', [

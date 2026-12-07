@@ -36,7 +36,11 @@ use Illuminate\Support\Str;
  * `assistant_mention_not_available` con los que fallaron; los archivos adjuntos (`attachments`, {@see AssistantAttachments}):
  * 403 `assistant_attachments_denied` si ya no puede adjuntar, 422 `assistant_attachment_not_available` con los que no
  * son suyos, vencieron, la API rechazó o ya se mandaron, 422 `assistant_attachments_too_long` si juntos pasan el tope del
- * mensaje y 422 `assistant_attachments_dont_fit` si no caben en lo que queda de la conversación; luego un paso en cola o en curso o una confirmación de la
+ * mensaje y 422 `assistant_attachments_dont_fit` si no caben en lo que queda de la conversación; los archivos citados
+ * (`cited_attachments`, {@see AssistantAttachments::citableIn()}): la misma puerta (403), 422
+ * `assistant_cited_attachment_not_available` con los que no son suyos, no se mandaron en esta conversación, vencieron o
+ * se rechazaron, y cuentan como nuevos en los topes de tokens y bytes (vuelven a ir al modelo); luego un paso en cola o
+ * en curso o una confirmación de la
  * conversación que otra request está ejecutando (409, ver {@see AssistantConfirmation::scopeExecuting()}: un deshacer
  * corre sin turno en cola ni en curso) y el fin de la conversación (409 `assistant_conversation_too_long`, ver
  * {@see ConversationLimit}: la última respuesta llegó al tope de entrada o la API rechazó el último turno con un 400 o
@@ -54,9 +58,11 @@ use Illuminate\Support\Str;
  * - El mensaje `user` guarda en `content` el contexto del pedido (fecha, hora y sucursal), los avisos y el texto, y en
  *   `display_text` lo que el panel muestra. Con registros adjuntos, su bloque ({@see AssistantMentions::block()}) va
  *   después de los avisos; después, por cada archivo, su etiqueta y su `attachment_ref` ({@see AssistantAttachments::refBlocks()}:
- *   la documentación de la API pide los documentos antes del texto), y al final el texto. `payload` guarda las refs
- *   (`{"mentions": [...], "attachments": ["<uuid>", ...]}`, cada llave solo si tiene algo); sin nada, null. Los archivos
- *   quedan atados al mensaje en la misma transacción. Un mensaje solo con archivos lleva {@see AssistantAttachments::NO_TEXT}
+ *   la documentación de la API pide los documentos antes del texto), después los citados (su etiqueta dice que vienen
+ *   de un mensaje anterior) y al final el texto. `payload` guarda las refs (`{"mentions": [...], "attachments":
+ *   ["<uuid>", ...], "cited_attachments": ["<uuid>", ...]}`, cada llave solo si tiene algo); sin nada, null. Los archivos
+ *   nuevos toman su número de la conversación ({@see AssistantAttachments::number()}) y quedan atados al mensaje en la
+ *   misma transacción; los citados conservan el suyo. Un mensaje solo con archivos lleva {@see AssistantAttachments::NO_TEXT}
  *   para el modelo y `display_text` null.
  *   El primer mensaje de la conversación lleva antes quién escribe y los clientes del market
  *   ({@see Instructions::conversationContext()}): no van en `system_prompt`, que es igual para todos y por eso se lee
@@ -99,13 +105,14 @@ class AssistantMessageSender
      * @param  string|null  $displayText  lo que el panel muestra; por omisión, `$text`
      * @param  list<AssistantEntityRef>  $mentions  los registros que la persona adjuntó
      * @param  list<string>  $attachments  los ids de los archivos que subió para este mensaje
+     * @param  list<string>  $citedAttachments  los ids de archivos ya mandados en esta conversación que cita
      *
      * @throws AssistantBudgetExceeded
      * @throws AssistantRequestRefused
      */
-    public function send(AssistantConversation $conversation, Authenticatable $user, string $text, ?string $displayText = null, array $mentions = [], array $attachments = []): AssistantTurn
+    public function send(AssistantConversation $conversation, Authenticatable $user, string $text, ?string $displayText = null, array $mentions = [], array $attachments = [], array $citedAttachments = []): AssistantTurn
     {
-        $onlyFiles = $attachments !== [] && trim($text) === '';
+        $onlyFiles = ($attachments !== [] || $citedAttachments !== []) && trim($text) === '';
 
         return $this->openTurn(
             $conversation,
@@ -113,6 +120,7 @@ class AssistantMessageSender
             fn (): array => $onlyFiles ? [AssistantAttachments::NO_TEXT, $displayText] : [$text, $displayText ?? $text],
             $mentions,
             $attachments,
+            $citedAttachments,
         );
     }
 
@@ -135,11 +143,12 @@ class AssistantMessageSender
      * @param  Closure(AssistantConversation): array{0: string, 1: string|null}  $message  el texto para el modelo y el del panel, con la conversación bloqueada
      * @param  list<AssistantEntityRef>  $mentions
      * @param  list<string>  $attachmentIds
+     * @param  list<string>  $citedIds
      *
      * @throws AssistantBudgetExceeded
      * @throws AssistantRequestRefused
      */
-    private function openTurn(AssistantConversation $conversation, Authenticatable $user, Closure $message, array $mentions = [], array $attachmentIds = []): AssistantTurn
+    private function openTurn(AssistantConversation $conversation, Authenticatable $user, Closure $message, array $mentions = [], array $attachmentIds = [], array $citedIds = []): AssistantTurn
     {
         $this->budget->ensureCanSend($user);
 
@@ -148,10 +157,10 @@ class AssistantMessageSender
         }
 
         $mentionsBlock = $this->mentionsBlock($mentions);
-        $files = $this->usableFiles($conversation, $user, $attachmentIds);
+        [$files, $cited] = $this->usableFiles($conversation, $user, $attachmentIds, $citedIds);
         $context = $this->scope->capture($user);
 
-        $turn = DB::transaction(function () use ($conversation, $user, $message, $context, $mentions, $mentionsBlock, $files): AssistantTurn {
+        $turn = DB::transaction(function () use ($conversation, $user, $message, $context, $mentions, $mentionsBlock, $files, $cited): AssistantTurn {
             $locked = AssistantConversation::query()->whereKey($conversation->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->turns()->whereIn('status', [AssistantTurnStatusEnum::Queued->value, AssistantTurnStatusEnum::Running->value])->exists()) {
@@ -168,6 +177,7 @@ class AssistantMessageSender
 
             [$text, $displayText] = $message($locked);
             $notices = $this->closeAwaitingTurns($locked);
+            $this->attachments->number($files, (int) $locked->id);
 
             $opensConversation = $locked->messages()->doesntExist();
 
@@ -193,12 +203,14 @@ class AssistantMessageSender
                     ],
                 ),
                 ...$this->attachments->refBlocks($files),
+                ...$this->attachments->refBlocks($cited, cited: true),
                 ['type' => 'text', 'text' => $text],
             ];
 
             $payload = array_filter([
                 'mentions' => $mentions === [] ? null : AssistantMentions::toPayload($mentions),
                 'attachments' => $files->isEmpty() ? null : $files->map(fn (AssistantAttachment $file): string => (string) $file->id)->all(),
+                'cited_attachments' => $cited->isEmpty() ? null : $cited->map(fn (AssistantAttachment $file): string => (string) $file->id)->all(),
             ], fn (?array $value): bool => $value !== null);
 
             $created = AssistantMessage::query()->create([
@@ -224,27 +236,31 @@ class AssistantMessageSender
     }
 
     /**
-     * Los archivos del mensaje, revisados antes del candado: las llaves, que sean de la persona y se puedan mandar, el
-     * tope del mensaje y lo que queda de la conversación (con el tope del perfil de su autor). Que nadie se los haya
-     * llevado mientras tanto se revisa al atarlos, dentro de la transacción.
+     * Los archivos del mensaje, nuevos y citados, revisados antes del candado: las llaves, que los nuevos sean de la
+     * persona y se puedan mandar, que los citados sean suyos y de un mensaje de esta conversación y sigan listos, y,
+     * todos juntos (un citado vuelve a ir al modelo), el tope del mensaje y lo que queda de la conversación (con el tope
+     * del perfil de su autor). Que nadie se haya llevado un nuevo mientras tanto se revisa al atarlos, dentro de la
+     * transacción.
      *
      * @param  list<string>  $ids
-     * @return Collection<int, AssistantAttachment>
+     * @param  list<string>  $citedIds
+     * @return array{0: Collection<int, AssistantAttachment>, 1: Collection<int, AssistantAttachment>}
      *
      * @throws AssistantRequestRefused
      */
-    private function usableFiles(AssistantConversation $conversation, Authenticatable $user, array $ids): Collection
+    private function usableFiles(AssistantConversation $conversation, Authenticatable $user, array $ids, array $citedIds): array
     {
-        if ($ids === []) {
-            return collect();
+        if ($ids === [] && $citedIds === []) {
+            return [collect(), collect()];
         }
 
-        $this->attachments->ensureAllowed($user);
-        $files = $this->attachments->usableFor($user, $ids);
         $conversationId = (int) $conversation->getKey();
-        $this->attachments->ensureFits($user, $files, $conversationId, $this->limit->promptTokens($conversationId), $this->limit->capFor($conversationId));
+        $this->attachments->ensureAllowed($user);
+        $files = $ids === [] ? collect() : $this->attachments->usableFor($user, $ids);
+        $cited = $citedIds === [] ? collect() : $this->attachments->citableIn($user, $conversationId, $citedIds);
+        $this->attachments->ensureFits($user, $files->concat($cited), $conversationId, $this->limit->promptTokens($conversationId), $this->limit->capFor($conversationId));
 
-        return $files;
+        return [$files, $cited];
     }
 
     /**

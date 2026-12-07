@@ -21,7 +21,10 @@ use Illuminate\Support\Str;
  * - Es de su dueño (`user_id`) y del espacio donde se subió ({@see InWorkspace}): nadie más lo ve ni lo manda.
  * - `path` es el original y `prepared_path` lo que lee el modelo (la imagen reencodada o el texto extraído); un PDF va
  *   tal cual (`prepared_path` null). Los dos en el disco privado `assistant.attachments.disk`.
- * - `message_id` / `conversation_id` se llenan al mandarlo: uno ya mandado no se manda otra vez ni se borra.
+ * - `message_id` / `conversation_id` se llenan al mandarlo: uno ya mandado no se manda otra vez ni se borra (sí se
+ *   cita en otro mensaje de la misma conversación: `payload.cited_attachments` del mensaje que lo cita).
+ * - `number`: su número en la serie de la conversación ({@see AssistantAttachmentKindEnum::series()}: «Imagen 2»,
+ *   «Documento 1»), asignado al mandarlo y fijo después; null si se mandó antes de la numeración o no se mandó.
  * - `request_bytes`: lo que el archivo suma al cuerpo de cada pedido a la Messages API (su bloque en JSON: el PDF y la
  *   imagen van en base64). Lo miden los topes de bytes del perfil al mandarlo: cada paso del turno vuelve a armar el
  *   historial entero en la memoria del worker.
@@ -31,6 +34,7 @@ use Illuminate\Support\Str;
  * @property string $id
  * @property int|null $conversation_id
  * @property int|null $message_id
+ * @property int|null $number
  * @property int $user_id
  * @property string $filename
  * @property AssistantAttachmentKindEnum $kind
@@ -57,7 +61,7 @@ class AssistantAttachment extends Model
     public const TABLE = 'attachments';
 
     protected $fillable = [
-        'id', 'conversation_id', 'message_id', 'user_id', 'filename', 'kind', 'mime_type', 'size_bytes', 'sha256', 'path',
+        'id', 'conversation_id', 'message_id', 'number', 'user_id', 'filename', 'kind', 'mime_type', 'size_bytes', 'sha256', 'path',
         'prepared_path', 'prepared_mime_type', 'pages', 'rows', 'tokens', 'request_bytes', 'status', 'error', 'accepted_at', 'expires_at',
     ];
 
@@ -74,6 +78,7 @@ class AssistantAttachment extends Model
         return [
             'kind' => AssistantAttachmentKindEnum::class,
             'status' => AssistantAttachmentStatusEnum::class,
+            'number' => 'integer',
             'size_bytes' => 'integer',
             'pages' => 'integer',
             'rows' => 'integer',
@@ -130,6 +135,55 @@ class AssistantAttachment extends Model
         return $this->status === AssistantAttachmentStatusEnum::Ready && $this->isExpired()
             ? AssistantAttachmentStatusEnum::Expired
             : $this->status;
+    }
+
+    /**
+     * Su etiqueta en la conversación para el modelo, siempre en español («Imagen 2», «Documento 1»), o null si no tiene
+     * número (subido sin mandar, o mandado antes de la numeración).
+     */
+    public function numberLabel(): ?string
+    {
+        if ($this->number === null) {
+            return null;
+        }
+
+        return ($this->kind->series() === AssistantAttachmentKindEnum::SERIES_IMAGE ? 'Imagen ' : 'Documento ').$this->number;
+    }
+
+    /**
+     * Los números que tomaría el siguiente archivo nuevo de cada serie en cada conversación (`{image: 1, document: 1}`
+     * sin archivos numerados), en una consulta.
+     *
+     * @param  list<int>  $conversationIds
+     * @return array<int, array{image: int, document: int}>
+     */
+    public static function nextNumbersFor(array $conversationIds): array
+    {
+        $next = [];
+
+        foreach ($conversationIds as $id) {
+            $next[(int) $id] = [AssistantAttachmentKindEnum::SERIES_IMAGE => 1, AssistantAttachmentKindEnum::SERIES_DOCUMENT => 1];
+        }
+
+        if ($next === []) {
+            return [];
+        }
+
+        $tops = self::query()
+            ->whereIn('conversation_id', array_keys($next))
+            ->whereNotNull('number')
+            ->groupBy('conversation_id', 'kind')
+            ->selectRaw('conversation_id, kind, max(number) as top')
+            ->toBase()
+            ->get();
+
+        foreach ($tops as $top) {
+            $series = AssistantAttachmentKindEnum::from((string) $top->kind)->series();
+            $conversationId = (int) $top->conversation_id;
+            $next[$conversationId][$series] = max($next[$conversationId][$series], (int) $top->top + 1);
+        }
+
+        return $next;
     }
 
     /**

@@ -73,9 +73,29 @@ class AssistantSettings
         return AssistantApiKey::query()->where('tenant_id', $this->tenantId())->first();
     }
 
+    /**
+     * Las llaves generales de SAID en el orden en que se usan (`position`, luego `id`). Se ordena aquí y no en la
+     * consulta: sin la migración de `position` (la ventana entre el deploy y el Job de migraciones) el atributo falta,
+     * quedan en orden de alta y el asistente sigue andando, en vez de fallar cada turno.
+     *
+     * @return Collection<int, AssistantApiKey>
+     */
+    public function generalKeys(): Collection
+    {
+        return AssistantApiKey::query()->whereNull('tenant_id')->get()
+            ->sortBy([
+                fn (AssistantApiKey $a, AssistantApiKey $b): int => ($a->position ?? PHP_INT_MAX) <=> ($b->position ?? PHP_INT_MAX),
+                fn (AssistantApiKey $a, AssistantApiKey $b): int => $a->getKey() <=> $b->getKey(),
+            ])
+            ->values();
+    }
+
+    /**
+     * La primera de {@see self::generalKeys()}, esté disponible o no.
+     */
     public function generalKey(): ?AssistantApiKey
     {
-        return AssistantApiKey::query()->whereNull('tenant_id')->first();
+        return $this->generalKeys()->first();
     }
 
     public function limit(AssistantLimitEnum $limit): AssistantLimitState

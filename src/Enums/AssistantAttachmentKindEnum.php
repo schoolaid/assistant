@@ -15,6 +15,10 @@ enum AssistantAttachmentKindEnum: string
     case Sheet = 'sheet';
     case Text = 'text';
 
+    public const SERIES_IMAGE = 'image';
+
+    public const SERIES_DOCUMENT = 'document';
+
     /**
      * Cómo se nombra el tipo en la etiqueta que lee el modelo. Es texto fijo (va en el historial que se reenvía en cada
      * paso, así que no se traduce).
@@ -28,6 +32,16 @@ enum AssistantAttachmentKindEnum: string
             self::Sheet => 'hoja de cálculo',
             self::Text => 'texto',
         };
+    }
+
+    /**
+     * La serie de su número en la conversación: «Imagen N» para las imágenes y «Documento N» para lo demás.
+     *
+     * @return 'image'|'document'
+     */
+    public function series(): string
+    {
+        return $this === self::Image ? self::SERIES_IMAGE : self::SERIES_DOCUMENT;
     }
 
     /**

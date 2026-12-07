@@ -5,8 +5,10 @@ namespace SchoolAid\Assistant\Http\Requests;
 use SchoolAid\Assistant\Services\Attachments\AssistantAttachmentAccess;
 use SchoolAid\Assistant\Services\Entities\AssistantMentions;
 use SchoolAid\Assistant\Support\AssistantNaming;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Solo el autor escribe en su conversación ({@see \SchoolAid\Assistant\Policies\AssistantConversationPolicy}).
@@ -20,6 +22,10 @@ use Illuminate\Foundation\Http\FormRequest;
  * `attachments`: los ids de los archivos que la persona subió para este mensaje (hasta `max_files` de su perfil, sin
  * repetir). Con archivos, `content` puede faltar: el mensaje puede ser solo archivos. Que sean suyos y se puedan mandar
  * lo revisa el envío.
+ *
+ * `cited_attachments`: los ids de archivos ya mandados en un mensaje de esta conversación que la persona cita, sin
+ * subirlos otra vez. Sin repetir, ninguno a la vez en `attachments`, no con `choice_id`; junto con `attachments`, hasta
+ * `max_files`. También dejan faltar `content`. Que sean suyos, de esta conversación y sigan listos lo revisa el envío.
  */
 class StoreAssistantMessageRequest extends FormRequest
 {
@@ -34,11 +40,13 @@ class StoreAssistantMessageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'content' => ['required_without_all:choice_id,attachments', 'nullable', 'string', 'max:4000'],
-            'choice_id' => ['nullable', 'string', 'max:64', 'prohibits:content,mentions,attachments'],
+            'content' => ['required_without_all:choice_id,attachments,cited_attachments', 'nullable', 'string', 'max:4000'],
+            'choice_id' => ['nullable', 'string', 'max:64', 'prohibits:content,mentions,attachments,cited_attachments'],
             ...AssistantMentions::rules('mentions'),
             'attachments' => ['nullable', 'list', 'max:'.$this->maxFiles()],
             'attachments.*' => ['string', 'uuid', 'distinct'],
+            'cited_attachments' => ['nullable', 'list', $this->withinMaxFiles(...)],
+            'cited_attachments.*' => ['string', 'uuid', 'distinct', Rule::notIn($this->attachedIds())],
         ];
     }
 
@@ -60,7 +68,32 @@ class StoreAssistantMessageRequest extends FormRequest
             'attachments.*.string' => AssistantNaming::trans('validation.attachments_invalid'),
             'attachments.*.uuid' => AssistantNaming::trans('validation.attachments_invalid'),
             'attachments.*.distinct' => AssistantNaming::trans('validation.attachments_distinct'),
+            'cited_attachments.list' => AssistantNaming::trans('validation.cited_attachments_list'),
+            'cited_attachments.*.string' => AssistantNaming::trans('validation.cited_attachments_invalid'),
+            'cited_attachments.*.uuid' => AssistantNaming::trans('validation.cited_attachments_invalid'),
+            'cited_attachments.*.distinct' => AssistantNaming::trans('validation.cited_attachments_distinct'),
+            'cited_attachments.*.not_in' => AssistantNaming::trans('validation.cited_attachments_also_attached'),
         ];
+    }
+
+    /**
+     * Los archivos nuevos y los citados juntos, hasta `max_files` del perfil.
+     */
+    private function withinMaxFiles(string $attribute, mixed $value, Closure $fail): void
+    {
+        if (is_array($value) && count($value) + count($this->attachedIds()) > $this->maxFiles()) {
+            $fail(AssistantNaming::trans('validation.files_max', ['max' => $this->maxFiles()]));
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function attachedIds(): array
+    {
+        $ids = $this->input('attachments');
+
+        return is_array($ids) ? array_values(array_filter($ids, 'is_string')) : [];
     }
 
     private function maxFiles(): int

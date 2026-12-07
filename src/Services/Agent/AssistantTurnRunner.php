@@ -17,6 +17,7 @@ use SchoolAid\Assistant\Models\AssistantConfirmation;
 use SchoolAid\Assistant\Models\AssistantMessage;
 use SchoolAid\Assistant\Models\AssistantTurn;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicApiKeyRejected;
+use SchoolAid\Assistant\Services\Anthropic\AnthropicKeysExhausted;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicMessagesClient;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicRequestFailed;
 use SchoolAid\Assistant\Services\Anthropic\AnthropicResponse;
@@ -91,6 +92,8 @@ class AssistantTurnRunner
 
     public const API_KEY_REJECTED_MESSAGE = 'La llave de API propia dejó de funcionar: quien administra el asistente tiene que cambiarla o quitarla en la configuración.';
 
+    public const KEYS_EXHAUSTED_MESSAGE = 'El asistente no está disponible por ahora; vuelve a intentarlo más tarde.';
+
     public const PENDING_CONFIRMATION_RESULT = 'No ejecutado: hay una confirmación pendiente.';
 
     public const PENDING_CHOICE_RESULT = 'No ejecutado: hay una pregunta pendiente.';
@@ -153,7 +156,9 @@ class AssistantTurnRunner
      * {@see ConversationLimit::DEAD_END_ERROR_PREFIX}, con lo que la conversación no admite otro
      * mensaje. Cualquier otra falla (5xx, 429, sin conexión, ya con el reintento corto del cliente)
      * deja {@see self::FAILED_MESSAGE}. Si Anthropic rechaza la llave propia del market
-     * ({@see AnthropicApiKeyRejected}), {@see self::API_KEY_REJECTED_MESSAGE}: no se reporta, lo arregla el market.
+     * ({@see AnthropicApiKeyRejected}), {@see self::API_KEY_REJECTED_MESSAGE}: no se reporta, lo arregla el market. Si
+     * ninguna llave de SAID está disponible ({@see AnthropicKeysExhausted}), {@see self::KEYS_EXHAUSTED_MESSAGE}: no se
+     * reporta por turno, cada llave apartada ya dejó su aviso en el log.
      */
     public function step(AssistantTurn $turn): StepOutcomeEnum
     {
@@ -180,6 +185,8 @@ class AssistantTurnRunner
             return $this->failStep($turn, $exception, self::INACTIVE_USER_MESSAGE);
         } catch (AnthropicApiKeyRejected $exception) {
             return $this->failStep($turn, $exception, self::API_KEY_REJECTED_MESSAGE);
+        } catch (AnthropicKeysExhausted $exception) {
+            return $this->failStep($turn, $exception, self::KEYS_EXHAUSTED_MESSAGE);
         } catch (AnthropicRequestFailed $exception) {
             report($exception);
 

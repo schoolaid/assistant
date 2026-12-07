@@ -25,7 +25,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * `attachments`: los archivos que la persona adjuntó ({@see AssistantAttachmentResource::brief()}), en el orden en que
  * los mandó, con su `status` (`ready`, `rejected`, `expired`) y `download_url` null si ya no se baja. `[]` si no tiene.
- * Una colección los carga para todos sus mensajes en una consulta.
+ * `cited_attachments`: los archivos de mensajes anteriores que la persona citó en este (la misma forma, con su número
+ * de origen y su `status` de hoy); `[]` si no citó ninguno o no es un mensaje `user`. `attachments` es solo lo que se
+ * subió en este mensaje. Una colección los carga para todos sus mensajes, con los citados, en una consulta.
  *
  * Una colección de mensajes etiqueta de una vez los adjuntos de todos sus mensajes y los `entities` de todas sus
  * tarjetas ({@see self::newCollection()}): una consulta por tipo de registro, no por mensaje ni por tarjeta.
@@ -34,6 +36,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class AssistantMessageResource extends JsonResource
 {
+    private const NO_FILES = ['attachments' => [], 'cited_attachments' => []];
+
     /**
      * @var list<array{type: string, resource: string, id: int, date: string|null, label: string, detail: string|null, created: bool}>|null
      */
@@ -45,7 +49,7 @@ class AssistantMessageResource extends JsonResource
     private ?array $mentionEntities = null;
 
     /**
-     * @var list<AssistantAttachment>|null
+     * @var array{attachments: list<AssistantAttachment>, cited_attachments: list<AssistantAttachment>}|null
      */
     private ?array $attachmentRows = null;
 
@@ -75,7 +79,7 @@ class AssistantMessageResource extends JsonResource
         $files = self::attachmentsByMessage($collection->collection->map(fn (self $message) => $message->resource)->all());
 
         foreach ($collection->collection as $message) {
-            $message->attachmentRows = $files[(int) $message->resource->id] ?? [];
+            $message->attachmentRows = $files[(int) $message->resource->id] ?? self::NO_FILES;
         }
 
         foreach (app(EntityLabels::class)->labelEach($lists) as $key => $entities) {
@@ -93,11 +97,13 @@ class AssistantMessageResource extends JsonResource
     }
 
     /**
-     * @return array{id: int, role: string, kind: string, text: string|null, entities: AnonymousResourceCollection, attachments: list<array<string, mixed>>, confirmation: AssistantConfirmationResource|null, choices: array{question: string, options: list<array{id: string, label: string, detail: string|null, selectable: bool}>}|null, chart: array<string, mixed>|null, file: AssistantExportResource|null, helpful: bool|null, created_at: string|null}
+     * @return array{id: int, role: string, kind: string, text: string|null, entities: AnonymousResourceCollection, attachments: list<array<string, mixed>>, cited_attachments: list<array<string, mixed>>, confirmation: AssistantConfirmationResource|null, choices: array{question: string, options: list<array{id: string, label: string, detail: string|null, selectable: bool}>}|null, chart: array<string, mixed>|null, file: AssistantExportResource|null, helpful: bool|null, created_at: string|null}
      */
     public function toArray(Request $request): array
     {
         $confirmation = $this->kind === AssistantMessageKindEnum::Confirmation ? $this->resource->confirmation : null;
+        $files = $this->attachmentRows ?? (self::attachmentsByMessage([$this->resource])[(int) $this->id] ?? self::NO_FILES);
+        $brief = fn (AssistantAttachment $file): array => (new AssistantAttachmentResource($file))->brief()->toArray($request);
 
         return [
             'id' => $this->id,
@@ -105,10 +111,8 @@ class AssistantMessageResource extends JsonResource
             'kind' => $this->kind->value,
             'text' => $this->display_text,
             'entities' => AssistantEntityResource::collection($this->mentionEntities ?? $this->labelMentions()),
-            'attachments' => array_map(
-                fn (AssistantAttachment $file): array => (new AssistantAttachmentResource($file))->brief()->toArray($request),
-                $this->attachmentRows ?? (self::attachmentsByMessage([$this->resource])[(int) $this->id] ?? []),
-            ),
+            'attachments' => array_map($brief, $files['attachments']),
+            'cited_attachments' => array_map($brief, $files['cited_attachments']),
             'confirmation' => $confirmation === null ? null : $this->confirmationResource($confirmation),
             'choices' => $this->kind === AssistantMessageKindEnum::Choices ? $this->choicesForPanel() : null,
             'chart' => $this->kind === AssistantMessageKindEnum::Chart ? ((array) $this->resource->payload)['chart'] ?? null : null,
@@ -119,20 +123,28 @@ class AssistantMessageResource extends JsonResource
     }
 
     /**
-     * Los archivos de unos mensajes `user`, por id de mensaje y en el orden de su `payload.attachments`, en una consulta.
+     * Los archivos de unos mensajes `user`, subidos y citados, por id de mensaje y en el orden de su `payload`
+     * (`attachments`, `cited_attachments`), en una consulta.
      *
      * @param  list<AssistantMessage>  $messages
-     * @return array<int, list<AssistantAttachment>>
+     * @return array<int, array{attachments: list<AssistantAttachment>, cited_attachments: list<AssistantAttachment>}>
      */
     private static function attachmentsByMessage(array $messages): array
     {
         $order = [];
+        $citedIds = [];
 
         foreach ($messages as $message) {
-            $ids = $message->role === 'user' ? (array) (((array) $message->payload)['attachments'] ?? []) : [];
+            $payload = $message->role === 'user' ? (array) $message->payload : [];
+            $lists = [];
 
-            if ($ids !== []) {
-                $order[(int) $message->id] = array_values(array_map('strval', $ids));
+            foreach (array_keys(self::NO_FILES) as $key) {
+                $lists[$key] = array_values(array_map('strval', (array) ($payload[$key] ?? [])));
+            }
+
+            if ($lists['attachments'] !== [] || $lists['cited_attachments'] !== []) {
+                $order[(int) $message->id] = $lists;
+                $citedIds = [...$citedIds, ...$lists['cited_attachments']];
             }
         }
 
@@ -140,14 +152,20 @@ class AssistantMessageResource extends JsonResource
             return [];
         }
 
-        $rows = AssistantAttachment::query()->whereIn('message_id', array_keys($order))->get()->keyBy('id');
+        $rows = AssistantAttachment::query()
+            ->where(fn ($query) => $query->whereIn('message_id', array_keys($order))->when(
+                $citedIds !== [],
+                fn ($query) => $query->orWhereIn('id', array_values(array_unique($citedIds))),
+            ))
+            ->get()
+            ->keyBy('id');
         $byMessage = [];
 
-        foreach ($order as $messageId => $ids) {
-            $byMessage[$messageId] = array_values(array_filter(array_map(
+        foreach ($order as $messageId => $lists) {
+            $byMessage[$messageId] = array_map(fn (array $ids): array => array_values(array_filter(array_map(
                 fn (string $id): ?AssistantAttachment => $rows->get($id),
                 $ids,
-            )));
+            ))), $lists);
         }
 
         return $byMessage;

@@ -45,6 +45,13 @@ return [
         'assistant_attachments_too_long' => 'Los archivos juntos son demasiado largos para un mensaje (≈ :tokens tokens; el máximo es :max). Mándalos en mensajes separados.',
         'assistant_attachments_too_heavy' => 'Los archivos juntos pesan demasiado para un mensaje (≈ :size al mandarlos; el máximo es :max). Mándalos en mensajes separados.',
         'assistant_attachments_dont_fit' => 'Este archivo no cabe en lo que queda de la conversación: empieza una nueva y adjúntalo ahí.',
+        'assistant_cited_attachment_not_available' => 'Uno de los archivos que citaste no está disponible en esta conversación. Quítalo y vuelve a enviar.',
+        'assistant_cited_attachment_expired_image' => 'La :label ya venció: los archivos del chat duran :days días. Vuelve a subirla.',
+        'assistant_cited_attachment_expired_document' => 'El :label ya venció: los archivos del chat duran :days días. Vuelve a subirlo.',
+        'assistant_cited_attachment_expired_file' => 'El archivo «:filename» ya venció: los archivos del chat duran :days días. Vuelve a subirlo.',
+        'assistant_cited_attachment_rejected_image' => 'El asistente no pudo leer la :label. Vuelve a subirla en otro formato.',
+        'assistant_cited_attachment_rejected_document' => 'El asistente no pudo leer el :label. Vuelve a subirlo en otro formato.',
+        'assistant_cited_attachment_rejected_file' => 'El asistente no pudo leer el archivo «:filename». Vuelve a subirlo en otro formato.',
     ],
 
     /*
@@ -53,6 +60,10 @@ return [
     | son fijos en el código porque viajan en el historial que se reenvía en cada paso.
     */
     'attachments' => [
+        'labels' => [
+            'image' => 'Imagen :number',
+            'document' => 'Documento :number',
+        ],
         'rejections' => [
             'type' => 'Este tipo de archivo no se puede adjuntar. Se aceptan imágenes (JPG, PNG, WebP, GIF), PDF, Word (.docx), Excel (.xlsx), CSV y texto (.txt, .md).',
             'type_mismatch' => 'El archivo no es un :extension de verdad: su contenido es de otro tipo.',
@@ -84,6 +95,7 @@ return [
         'assistant_limit_locked' => 'SAID fijó este límite: no se puede cambiar desde el market.',
         'assistant_api_key_invalid' => 'No se guardó la llave: :reason',
         'assistant_own_key_not_allowed' => 'SAID no tiene habilitada la llave propia para este market.',
+        'assistant_api_keys_order_invalid' => 'El orden tiene que traer cada llave de SAID una sola vez.',
         'api_key_empty' => 'escribe la llave.',
         'api_key_rejected' => 'Anthropic no la aceptó. Revisa que esté completa y activa.',
         'api_key_unreachable' => 'no se pudo conectar con Anthropic para probarla. Intenta de nuevo en un momento.',
@@ -119,6 +131,11 @@ return [
         'attachments_invalid' => 'Uno de los archivos adjuntos no es válido.',
         'attachments_distinct' => 'Un archivo está adjunto dos veces.',
         'attachments_with_choice' => 'Elige una opción o manda archivos, no los dos.',
+        'cited_attachments_list' => 'Los archivos citados deben ir en una lista.',
+        'cited_attachments_invalid' => 'Uno de los archivos citados no es válido.',
+        'cited_attachments_distinct' => 'Un archivo está citado dos veces.',
+        'cited_attachments_also_attached' => 'Un archivo no puede ir adjunto y citado a la vez.',
+        'files_max' => 'No se pueden adjuntar y citar más de :max archivos en un mensaje.',
     ],
 
     /*

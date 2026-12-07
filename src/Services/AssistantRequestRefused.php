@@ -45,11 +45,14 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
 
     public const ATTACHMENTS_DONT_FIT = 'assistant_attachments_dont_fit';
 
+    public const CITED_ATTACHMENT_NOT_AVAILABLE = 'assistant_cited_attachment_not_available';
+
     /**
      * @param  list<AssistantEntityRef>  $mentions  los registros adjuntos que no se pudieron resolver; van en la respuesta
      * @param  list<string>  $attachments  los ids de los archivos adjuntos que no se pueden mandar; van en la respuesta
      * @param  array<string, string|int>  $replace  los números del mensaje
      * @param  string|null  $messageKey  el texto, si no es el del código (un mismo código con otro motivo)
+     * @param  list<string>  $citedAttachments  los ids de los archivos citados que no se pueden mandar; van en la respuesta
      */
     public function __construct(
         public readonly string $errorCode,
@@ -58,6 +61,7 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
         public readonly array $attachments = [],
         public readonly array $replace = [],
         public readonly ?string $messageKey = null,
+        public readonly array $citedAttachments = [],
     ) {
         parent::__construct($errorCode);
     }
@@ -198,6 +202,24 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
         return new self(self::ATTACHMENTS_DONT_FIT, Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
+    /**
+     * Un archivo citado (`cited_attachments`) no es de la persona, no se mandó en esta conversación, venció o la API lo
+     * rechazó. La respuesta dice cuáles (`cited_attachments`); el texto, por qué cuando es suyo (`$messageKey`).
+     *
+     * @param  list<string>  $ids
+     * @param  array<string, string|int>  $replace
+     */
+    public static function citedAttachmentNotAvailable(array $ids, ?string $messageKey = null, array $replace = []): self
+    {
+        return new self(
+            self::CITED_ATTACHMENT_NOT_AVAILABLE,
+            Response::HTTP_UNPROCESSABLE_ENTITY,
+            replace: $replace,
+            messageKey: $messageKey,
+            citedAttachments: array_values($ids),
+        );
+    }
+
     public function render(): JsonResponse
     {
         return response()->json([
@@ -205,6 +227,7 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
             'code' => $this->errorCode,
             ...($this->mentions === [] ? [] : ['mentions' => AssistantMentions::toPayload($this->mentions)]),
             ...($this->attachments === [] ? [] : ['attachments' => $this->attachments]),
+            ...($this->citedAttachments === [] ? [] : ['cited_attachments' => $this->citedAttachments]),
         ], $this->status);
     }
 }

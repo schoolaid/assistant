@@ -45,12 +45,23 @@ return [
         'assistant_attachments_too_long' => 'Together, the files are too long for one message (≈ :tokens tokens; the maximum is :max). Send them in separate messages.',
         'assistant_attachments_too_heavy' => 'Together, the files are too heavy for one message (≈ :size when sent; the maximum is :max). Send them in separate messages.',
         'assistant_attachments_dont_fit' => 'This file does not fit in what is left of the conversation: start a new one and attach it there.',
+        'assistant_cited_attachment_not_available' => 'One of the files you quoted is not available in this conversation. Remove it and send again.',
+        'assistant_cited_attachment_expired_image' => ':label has expired: chat files last :days days. Upload it again.',
+        'assistant_cited_attachment_expired_document' => ':label has expired: chat files last :days days. Upload it again.',
+        'assistant_cited_attachment_expired_file' => 'The file «:filename» has expired: chat files last :days days. Upload it again.',
+        'assistant_cited_attachment_rejected_image' => 'The assistant could not read :label. Upload it again in another format.',
+        'assistant_cited_attachment_rejected_document' => 'The assistant could not read :label. Upload it again in another format.',
+        'assistant_cited_attachment_rejected_file' => 'The assistant could not read the file «:filename». Upload it again in another format.',
     ],
 
     /*
     | Chat attachments: why a file was not saved (the `message` of the upload 422, shown by the panel in the chip).
     */
     'attachments' => [
+        'labels' => [
+            'image' => 'Image :number',
+            'document' => 'Document :number',
+        ],
         'rejections' => [
             'type' => 'This kind of file cannot be attached. Images (JPG, PNG, WebP, GIF), PDF, Word (.docx), Excel (.xlsx), CSV and text (.txt, .md) are accepted.',
             'type_mismatch' => 'The file is not a real :extension: its content is of another kind.',
@@ -82,6 +93,7 @@ return [
         'assistant_limit_locked' => 'SAID set this limit: it cannot be changed from the market.',
         'assistant_api_key_invalid' => 'The key was not saved: :reason',
         'assistant_own_key_not_allowed' => 'SAID has not enabled an own key for this market.',
+        'assistant_api_keys_order_invalid' => 'The order must list every SAID key exactly once.',
         'api_key_empty' => 'enter the key.',
         'api_key_rejected' => 'Anthropic did not accept it. Check that it is complete and active.',
         'api_key_unreachable' => 'could not reach Anthropic to test it. Try again in a moment.',
@@ -117,6 +129,11 @@ return [
         'attachments_invalid' => 'One of the attached files is not valid.',
         'attachments_distinct' => 'A file is attached twice.',
         'attachments_with_choice' => 'Choose an option or send files, not both.',
+        'cited_attachments_list' => 'Quoted files must be a list.',
+        'cited_attachments_invalid' => 'One of the quoted files is not valid.',
+        'cited_attachments_distinct' => 'A file is quoted twice.',
+        'cited_attachments_also_attached' => 'A file cannot be attached and quoted at the same time.',
+        'files_max' => 'You cannot attach and quote more than :max files in one message.',
     ],
 
     /*

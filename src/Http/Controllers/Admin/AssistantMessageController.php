@@ -47,7 +47,8 @@ class AssistantMessageController extends AssistantController
 
     /**
      * 202 con el turno en cola; el panel hace poll de `assistant/turns/{turn}`. Con `choice_id` contesta la última
-     * pregunta con opciones; con `content`, puede llevar `mentions` (registros adjuntos). Los 409, el 422 de una opción
+     * pregunta con opciones; con `content`, puede llevar `mentions` (registros adjuntos), `attachments` (archivos nuevos) y
+     * `cited_attachments` (archivos ya mandados en esta conversación). Los 409, el 422 de una opción
      * que no se puede elegir y el de un adjunto que no se puede ver los responde
      * {@see \SchoolAid\Assistant\Services\AssistantRequestRefused}; el 429 del tope del mes,
      * {@see \SchoolAid\Assistant\Services\Usage\AssistantBudgetExceeded}.
@@ -64,6 +65,7 @@ class AssistantMessageController extends AssistantController
                 (string) $request->validated('content'),
                 mentions: AssistantMentions::refs($request->validated('mentions') ?? []),
                 attachments: array_values(array_map('strval', $request->validated('attachments') ?? [])),
+                citedAttachments: array_values(array_map('strval', $request->validated('cited_attachments') ?? [])),
             );
 
         return (new AssistantTurnResource($turn))
