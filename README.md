@@ -292,8 +292,9 @@ the same request with the next one. With none left, the turn ends with
 app's platform screen `add()`, `deleteGeneral($id)` and `reorder($ids)` (422
 `assistant_api_keys_order_invalid` unless it lists every platform key once); `state()` now carries
 `position` and `exhausted_until`. The columns come with the package's migration
-`2026_12_05_100000` (the existing platform key becomes the first); the engine sorts in PHP, so it
-keeps working before that migration runs, but it cannot mark a key without it.
+`2026_12_05_100000` (the existing platform key becomes the first). The engine sorts in PHP, so it
+reads the keys before that migration runs, but it cannot save or mark a key without it: run it
+before upgrading (see «Upgrading from 0.5.1»).
 `tests/SingleDatabase/KeyRotationTest.php` runs it.
 
 ## Upgrading from 0.5.1
@@ -301,14 +302,20 @@ keeps working before that migration runs, but it cannot mark a key without it.
 0.6.0 brings «Imagen N», quoting a file of an earlier message, and the platform's keys in order with
 rotation. In the app:
 
-1. **Two migrations** with the columns of the package's
+1. **Two migrations, deployed and run before 0.6.0, while the app is still on 0.5.x.** Write them in
+   the app with the columns of the package's
    `database/migrations/2026_12_05_120000_add_number_to_assistant_attachments_table.php` (`number`,
    `smallint unsigned` nullable after `message_id`, on `<name>_attachments`: a workspace table) and
    `2026_12_05_100000_add_rotation_to_assistant_api_keys.php` (`position` and `exhausted_until` on the
-   platform table `<name>_api_keys`, and `position` 1 on the platform key that exists). Or publish
-   them again with `--tag=assistant-migrations`. **`number` is required by this version**: without
-   it, listing conversations, reading a conversation's messages and sending a message fail (500). Run
-   it with the deploy of 0.6.0, not after; an app whose tests run on SQLite adds it to its test schema.
+   platform table `<name>_api_keys`, and `position` 1 on the platform key that exists), or publish
+   them again with `--tag=assistant-migrations`. **0.6.0 does not tolerate them missing:** without
+   `number`, creating, listing and reading conversations and sending a message fail (500, with or
+   without files, every switch off); without the rotation columns, saving a key (the platform's or a
+   workspace's own) fails. Both only use what 0.5.1 already has (`AssistantNaming::table()`,
+   `Workspace::sharedConnection()`) and add nullable columns that 0.5.x ignores (a key saved meanwhile
+   keeps `position` null, which 0.6.0 sorts last). So an app whose migrations run by hand after the
+   deploy ships in two steps: first the migrations with the lock on 0.5.x, run them, then the
+   `require` and lock on 0.6.0. An app whose tests run on SQLite adds them to its test schema.
 2. **Translations:** add to `lang/<locale>/<name>.php` what the published files now carry:
    `attachments.labels.image|document`, `errors.assistant_cited_attachment_*` (seven),
    `validation.cited_attachments_*` (four) and `validation.files_max`, and

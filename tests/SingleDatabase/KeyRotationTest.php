@@ -103,3 +103,17 @@ it('marks the platform key that reached its spend limit and answers the turn wit
         ->and($general->fresh()->status)->toBe(AssistantApiKeyStatusEnum::Valid)
         ->and(app(AssistantSettings::class)->generalKeys()->pluck('id')->all())->toBe([$general->id]);
 });
+
+it('sorts last a platform key that an older version saved after the migration, without a position', function () {
+    $this->bindTurnDoubles();
+    $first = AssistantApiKey::query()->create(['tenant_id' => null, 'position' => 1, 'api_key' => 'sk-ant-first-1111', 'last4' => '1111', 'status' => AssistantApiKeyStatusEnum::Valid]);
+    // What 0.5.x writes on the migrated table: it does not know `position`.
+    $older = DB::table('panel_assistant_api_keys')->insertGetId([
+        'tenant_id' => null, 'api_key' => encrypt('sk-ant-older-2222', false), 'last4' => '2222', 'status' => 'valid',
+        'created_at' => now()->subDay(), 'updated_at' => now()->subDay(),
+    ]);
+    $second = AssistantApiKey::query()->create(['tenant_id' => null, 'position' => 2, 'api_key' => 'sk-ant-second-3333', 'last4' => '3333', 'status' => AssistantApiKeyStatusEnum::Valid]);
+
+    expect(app(AssistantSettings::class)->generalKeys()->pluck('id')->all())->toBe([$first->id, $second->id, $older])
+        ->and(app(AssistantSettings::class)->generalKeys()->last()->api_key)->toBe('sk-ant-older-2222');
+});
