@@ -197,11 +197,36 @@ or a document) in every step of the turn, so the history is never stored in base
   not the person's, expired, rejected or already sent (422 `assistant_attachment_not_available`),
   and a message or conversation over its profile's caps (422 `assistant_attachments_too_long`,
   `…_too_heavy`, `…_dont_fit`).
-- **History and panel:** each `user` message lists its `attachments`; `GET {prefix}/suggestions`
+- **Quote:** the same endpoint takes `cited_attachments: [id…]`, files already sent in a message of
+  this conversation (see «Imagen N» below).
+- **History and panel:** each `user` message lists its `attachments` and its `cited_attachments`; `GET {prefix}/suggestions`
   carries `attachments` (`can_attach`, the profile, its caps, `accept`, `types`; or `can_attach:
   false` and `reason`), which is what the composer reads.
 - **When the API rejects a new file** (a 400 on a request whose files it never accepted), they are
   marked `rejected`, the model reads a fixed text instead and the step is repeated once.
+
+### «Imagen N» and quoting a file
+
+- **Numbers per conversation, in two series** (`AssistantAttachmentKindEnum::series()`): images are
+  «Imagen 1», «Imagen 2»…; everything else «Documento 1»… A file takes its number when it is sent,
+  in the order of `attachments`, after the highest of its series, and keeps it in `number` (a column
+  of the package's migration `2026_12_05_120000`). Files sent before 0.6.0, and files uploaded and
+  not sent, have none.
+- **The panel** reads the number in `number` and `label` of each file (`label` comes from the
+  app's translations, `attachments.labels.image|document`, in the request's locale: «Imagen 2»,
+  «Document 1»), and foresees the draft's numbers with `next_attachment_numbers` (`{image,
+  document}`) of each conversation (on create, in the list and in `conversation` of `GET …/messages`).
+- **The model** reads the same label, fixed in Spanish, before each block: `[Imagen 2
+  («captura.png») · id …]`; `AssistantAttachments::INSTRUCTIONS` tells it to refer to files that way.
+- **Quoting:** `cited_attachments: [id…]` on send (not with `choice_id`, never an id that is also
+  in `attachments`, both together up to `max_files`; `content` may be missing) sends a file of an
+  earlier message of the same conversation to the model again, with its number and «citada de un
+  mensaje anterior», without uploading it. It must be the person's, in this workspace and
+  conversation, sent, `ready` and not expired; otherwise 422 `assistant_cited_attachment_not_available`
+  with `cited_attachments: [ids]` and a `message` that says which one and why (expired, rejected)
+  only when it is the person's. It counts against the caps like a new file, and goes through the
+  same three keys (403). The message keeps it in `payload.cited_attachments`; the history lists it
+  in `cited_attachments`, with its number of origin and its status of today.
 
 ### Who attaches: three keys
 
@@ -250,7 +275,52 @@ or a document) in every step of the turn, so the history is never stored in base
 
 `tests/SingleDatabase/AttachmentsTest.php` runs it as a single-database app: the default gate, the
 global switch, uploads and sends that stay in their workspace, the real block in the step, pruning
-and the migrations.
+and the migrations. `tests/SingleDatabase/AttachmentNumbersTest.php` runs the numbers and quoting:
+the migration of `number`, the labels from the published translations, and quotes that stay in
+their workspace and conversation.
+
+## The platform's keys in order, with rotation
+
+The platform (`tenant_id` null on `<name>_api_keys`) may keep several Anthropic keys, in `position`
+order. `AnthropicApiKeyResolver::candidates()` tries the available ones in that order and then
+`anthropic.api_key` (the env); a workspace's own key, when the platform allows it, goes alone, as
+before. When Anthropic answers a 400 saying the key reached its spend limit («usage limit», with
+the date it comes back, or the first of next month) or its credit is too low (24 hours), the
+engine marks the key `exhausted_until` (the env key in the cache), skips it until then and repeats
+the same request with the next one. With none left, the turn ends with
+`AssistantTurnRunner::KEYS_EXHAUSTED_MESSAGE` and is not reported. `AssistantApiKeys` gives the
+app's platform screen `add()`, `deleteGeneral($id)` and `reorder($ids)` (422
+`assistant_api_keys_order_invalid` unless it lists every platform key once); `state()` now carries
+`position` and `exhausted_until`. The columns come with the package's migration
+`2026_12_05_100000` (the existing platform key becomes the first); the engine sorts in PHP, so it
+keeps working before that migration runs, but it cannot mark a key without it.
+`tests/SingleDatabase/KeyRotationTest.php` runs it.
+
+## Upgrading from 0.5.1
+
+0.6.0 brings «Imagen N», quoting a file of an earlier message, and the platform's keys in order with
+rotation. In the app:
+
+1. **Two migrations** with the columns of the package's
+   `database/migrations/2026_12_05_120000_add_number_to_assistant_attachments_table.php` (`number`,
+   `smallint unsigned` nullable after `message_id`, on `<name>_attachments`: a workspace table) and
+   `2026_12_05_100000_add_rotation_to_assistant_api_keys.php` (`position` and `exhausted_until` on the
+   platform table `<name>_api_keys`, and `position` 1 on the platform key that exists). Or publish
+   them again with `--tag=assistant-migrations`. **`number` is required by this version**: without
+   it, listing conversations, reading a conversation's messages and sending a message fail (500). Run
+   it with the deploy of 0.6.0, not after; an app whose tests run on SQLite adds it to its test schema.
+2. **Translations:** add to `lang/<locale>/<name>.php` what the published files now carry:
+   `attachments.labels.image|document`, `errors.assistant_cited_attachment_*` (seven),
+   `validation.cited_attachments_*` (four) and `validation.files_max`, and
+   `settings.assistant_api_keys_order_invalid`. Without the labels the panel shows the key
+   (`<name>.attachments.labels.image`) instead of «Imagen 1».
+3. **Nothing to bind:** quoting goes through the same message endpoint (`AssistantRoutes::panel()`)
+   and the same `AttachmentGate`; no new contract, route or config.
+4. **The app's platform screen** may offer several keys and their order with `AssistantApiKeys::add()`,
+   `deleteGeneral()` and `reorder()`; with one key it keeps working as before, now falling back to the
+   env key when Anthropic says the first one reached its limit.
+5. **The panel** shows `label`, keeps `next_attachment_numbers` for the draft, lists
+   `cited_attachments` and may send them; every field is additive, so a panel of 0.5.x keeps working.
 
 ## Upgrading from 0.5.0
 
