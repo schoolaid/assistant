@@ -26,6 +26,7 @@ vendor/bin/pest
   `resources/lang/` is copied from MarketAid.
 - What stays in MarketAid is listed in its `tests/Unit/Assistant/AssistantBoundaryTest.php`
   (`ASSISTANT_HOST_FILES`, plus the module's `Host/` folder). The sync reads that list.
+  [`docs/left-in-marketaid.md`](docs/left-in-marketaid.md) says why each group stays.
 - A blocker is a reference from the engine to a class that is not in this package. The package is
   usable only with none.
 
