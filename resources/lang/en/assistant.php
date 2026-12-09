@@ -2,15 +2,15 @@
 
 return [
     'budget' => [
-        'central_name' => 'the central assistant',
+        'central_name' => 'Central',
     ],
 
     'access' => [
-        'assistant_disabled' => 'The assistant is not enabled for this market. SAID switches it on.',
-        'assistant_permission_denied' => 'Your user does not have permission to use the assistant. Ask a market administrator to assign it.',
-        'assistant_budget_exceeded' => 'The market has reached its monthly assistant usage cap. Whoever manages the assistant can review it in its settings.',
-        'assistant_user_inactive' => 'Your user is inactive: you cannot confirm assistant actions.',
-        'assistant_user_budget_exceeded' => 'You have reached your personal assistant usage cap for this month. Whoever manages the assistant can review it in its settings.',
+        'assistant_disabled' => 'Aidy is not enabled for this market. SAID switches it on.',
+        'assistant_permission_denied' => 'Your user does not have permission to use Aidy. Ask a market administrator to assign it.',
+        'assistant_budget_exceeded' => 'The market has reached Aidy\'s monthly usage cap. Whoever manages Aidy can review it in its settings.',
+        'assistant_user_inactive' => 'Your user is inactive: you cannot confirm Aidy\'s actions.',
+        'assistant_user_budget_exceeded' => 'You have reached your personal Aidy usage cap for this month. Whoever manages Aidy can review it in its settings.',
     ],
 
     /*
@@ -19,24 +19,24 @@ return [
     | per-person cap is the general one, set in the central assistant settings.
     */
     'central_access' => [
-        'assistant_disabled' => 'The central assistant is off: SAID turns it on.',
-        'assistant_permission_denied' => "Your role doesn't have the central assistant, or your account doesn't have 2FA confirmed.",
-        'assistant_budget_exceeded' => "The central assistant has reached this month's spending cap. SAID's tech team raises it: it's an environment setting plus a deploy.",
-        'assistant_user_inactive' => 'Your user is inactive: you cannot confirm assistant actions.',
-        'assistant_user_budget_exceeded' => "You have reached your personal usage cap for the central assistant this month. It's the general per-person cap: it's changed in the central assistant settings.",
-        'write_disabled' => "The central assistant can't make changes right now: SAID has to turn it on and the module permission is needed. You can do it from the central panel.",
-        'integrations_in_panel' => "Adding or removing the integrations package (the market's MCP and assistant) is done in the panel.",
+        'assistant_disabled' => 'Aidy is off in central: SAID turns it on.',
+        'assistant_permission_denied' => "Your role doesn't have Aidy in central, or your account doesn't have 2FA confirmed.",
+        'assistant_budget_exceeded' => "Aidy has reached this month's spending cap in central. SAID's tech team raises it: it's an environment setting plus a deploy.",
+        'assistant_user_inactive' => 'Your user is inactive: you cannot confirm Aidy\'s actions.',
+        'assistant_user_budget_exceeded' => "You have reached your personal Aidy usage cap in central this month. It's the general per-person cap: it's changed in central's Aidy settings.",
+        'write_disabled' => "Aidy can't make changes in central right now: SAID has to turn it on and the module permission is needed. You can do it from the central panel.",
+        'integrations_in_panel' => "Adding or removing the integrations package (the market's MCP and Aidy) is done in the panel.",
     ],
 
     'errors' => [
-        'assistant_turn_in_progress' => 'The assistant is still working on your previous request. Wait for it to finish.',
+        'assistant_turn_in_progress' => 'Aidy is still working on your previous request. Wait for it to finish.',
         'assistant_conversation_too_long' => 'This conversation is too long. Start a new conversation to continue.',
         'confirmation_not_pending' => 'This action was already decided or is being executed.',
         'assistant_confirmation_forbidden' => 'Only the person who asked for this action can confirm or reject it.',
         'assistant_choice_not_available' => 'That option can no longer be chosen. Write your answer or ask for the options again.',
-        'assistant_api_key_invalid' => 'The market API key stopped working. Whoever manages the assistant has to replace or remove it in its settings.',
+        'assistant_api_key_invalid' => 'The market API key stopped working. Whoever manages Aidy has to replace or remove it in its settings.',
         'assistant_mention_not_available' => 'One of the attached records is no longer available. Remove it and send again.',
-        'assistant_attachments_denied' => 'You do not have permission to attach files in the assistant.',
+        'assistant_attachments_denied' => 'You do not have permission to attach files in Aidy.',
         'assistant_attachments_per_hour' => 'You reached the limit of :max files per hour. Try again later.',
         'assistant_attachment_count_failed' => 'I could not check the file right now; try again.',
         'assistant_attachment_in_use' => 'This file is already in a message: it cannot be removed.',
@@ -49,9 +49,9 @@ return [
         'assistant_cited_attachment_expired_image' => ':label has expired: chat files last :days days. Upload it again.',
         'assistant_cited_attachment_expired_document' => ':label has expired: chat files last :days days. Upload it again.',
         'assistant_cited_attachment_expired_file' => 'The file «:filename» has expired: chat files last :days days. Upload it again.',
-        'assistant_cited_attachment_rejected_image' => 'The assistant could not read :label. Upload it again in another format.',
-        'assistant_cited_attachment_rejected_document' => 'The assistant could not read :label. Upload it again in another format.',
-        'assistant_cited_attachment_rejected_file' => 'The assistant could not read the file «:filename». Upload it again in another format.',
+        'assistant_cited_attachment_rejected_image' => 'Aidy could not read :label. Upload it again in another format.',
+        'assistant_cited_attachment_rejected_document' => 'Aidy could not read :label. Upload it again in another format.',
+        'assistant_cited_attachment_rejected_file' => 'Aidy could not read the file «:filename». Upload it again in another format.',
     ],
 
     /*
@@ -75,13 +75,13 @@ return [
             'image' => 'I could not read the image: it seems damaged or incomplete.',
             'encoding' => 'I could not read the text: save it as UTF-8 and attach it again.',
             'no_text' => 'I found no text to read in the file (images inside a document are not read).',
-            'api' => 'The assistant cannot read this file: it may be damaged or in a format it does not recognize.',
+            'api' => 'Aidy cannot read this file: it may be damaged or in a format it does not recognize.',
             'pages' => 'It has :pages pages; the maximum is :max.',
             'estimated_pages' => 'It is too long to read at once (≈ :pages pages; the maximum is :max).',
             'rows' => 'It has :rows rows; the maximum is :max.',
             'cells' => 'The sheet is too large to read (the maximum is :max cells).',
             'tokens' => 'It is too long to read at once (≈ :tokens tokens; the maximum is :max).',
-            'request_bytes' => 'It is too heavy to send to the assistant (≈ :size when sent; the maximum is :max).',
+            'request_bytes' => 'It is too heavy to send to Aidy (≈ :size when sent; the maximum is :max).',
         ],
     ],
 
@@ -121,7 +121,7 @@ return [
         'helpful_boolean' => 'Say yes or no to whether the answer helped you.',
         'comment_string' => 'The comment must be text.',
         'comment_max' => 'The comment cannot be longer than 1000 characters.',
-        'feedback_not_an_answer' => 'Only the answers of the assistant can be rated.',
+        'feedback_not_an_answer' => 'Only Aidy\'s answers can be rated.',
         'attachment_file_required' => 'Choose a file.',
         'attachment_file_invalid' => 'The file could not be uploaded.',
         'attachments_list' => 'Attached files must be a list.',
@@ -520,6 +520,7 @@ return [
         'agreementId' => 'Agreement',
         'customerId' => 'Customer (ID)',
         'billingDay' => 'Billing day',
+        'requiresApproval' => 'Requires approval',
         'activeCharges' => 'Active charges',
         'chargeType' => 'Charge',
         'rate' => 'Rate',
@@ -548,6 +549,13 @@ return [
         'targetInReview' => 'The benefit is still in review',
         'adminNotes' => "SAID's note",
         'justification' => 'Justification',
+        'days' => 'Days',
+        'time' => 'Time',
+        'teacher' => 'Main teacher',
+        'creates' => 'Schedules created',
+        'existingAtThatTime' => "The service's schedules already at that time",
+        'day' => 'Day',
+        'reference' => 'Reference',
     ],
 
     'preview_values' => [

@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  *   columnas. Se dibuja en el canvas ({@see AssistantExportTablePdf}), no con la plantilla: con HTML, dompdf no
  *   alcanza la memoria del worker con unos cientos de filas.
  * - **documento** (`export-document`): el markdown del modelo, con la plantilla `print.assistant.export` y el pie
- *   «Redactado por el asistente…».
+ *   «Redactado por Aidy…».
  *
  * El nombre y el logo los da la app ({@see Letterhead}). dompdf corre sin acceso remoto: el logo va incrustado y el
  * markdown no deja pasar imágenes, enlaces ni HTML.
@@ -23,9 +23,9 @@ final class AssistantExportPdf
 {
     public const PORTRAIT_MAX_COLUMNS = 6;
 
-    public const DOCUMENT_FOOTER = 'Redactado por el asistente; confirma las cifras en los reportes del panel.';
+    public const DOCUMENT_FOOTER = 'Redactado por Aidy; confirma las cifras en los reportes del panel.';
 
-    public const TABLE_FOOTER = 'Generado por el asistente con los datos del panel.';
+    public const TABLE_FOOTER = 'Generado por Aidy con los datos del panel.';
 
     /**
      * Lo que queda del HTML del markdown: estructura de texto y tablas. Sin `a` (queda su texto), `img` ni nada más.

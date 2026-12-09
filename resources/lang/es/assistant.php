@@ -2,15 +2,15 @@
 
 return [
     'budget' => [
-        'central_name' => 'el asistente central',
+        'central_name' => 'La central',
     ],
 
     'access' => [
-        'assistant_disabled' => 'El asistente no está habilitado para este market. Lo enciende SAID.',
-        'assistant_permission_denied' => 'Tu usuario no tiene permiso para usar el asistente. Pídele a un administrador del market que te lo asigne.',
-        'assistant_budget_exceeded' => 'El market llegó al tope mensual de uso del asistente. Quien administra el asistente puede revisarlo en su configuración.',
-        'assistant_user_inactive' => 'Tu usuario está inactivo: no puedes confirmar acciones del asistente.',
-        'assistant_user_budget_exceeded' => 'Llegaste a tu tope personal de uso del asistente de este mes. Quien administra el asistente puede revisarlo en su configuración.',
+        'assistant_disabled' => 'Aidy no está habilitado para este market. Lo enciende SAID.',
+        'assistant_permission_denied' => 'Tu usuario no tiene permiso para usar Aidy. Pídele a un administrador del market que te lo asigne.',
+        'assistant_budget_exceeded' => 'El market llegó al tope mensual de uso de Aidy. Quien administra Aidy puede revisarlo en su configuración.',
+        'assistant_user_inactive' => 'Tu usuario está inactivo: no puedes confirmar acciones de Aidy.',
+        'assistant_user_budget_exceeded' => 'Llegaste a tu tope personal de uso de Aidy de este mes. Quien administra Aidy puede revisarlo en su configuración.',
     ],
 
     /*
@@ -19,24 +19,24 @@ return [
     | persona es el general, el que se fija en la configuración del asistente de la central.
     */
     'central_access' => [
-        'assistant_disabled' => 'El asistente central está apagado: lo enciende SAID.',
-        'assistant_permission_denied' => 'Tu rol no tiene el asistente central o tu cuenta no tiene el 2FA confirmado.',
-        'assistant_budget_exceeded' => 'El asistente central llegó a su tope de gasto de este mes. Lo sube el equipo técnico de SAID: es un ajuste del entorno y un despliegue.',
-        'assistant_user_inactive' => 'Tu usuario está inactivo: no puedes confirmar acciones del asistente.',
-        'assistant_user_budget_exceeded' => 'Llegaste a tu tope personal de uso del asistente central de este mes. Es el tope general por persona: se cambia en la configuración del asistente de la central.',
-        'write_disabled' => 'El asistente central no puede hacer cambios ahora: SAID tiene que encenderlo y hace falta el permiso del módulo. Puedes hacerlo desde el panel central.',
-        'integrations_in_panel' => 'Agregar o quitar el paquete de integraciones (el MCP y el asistente del market) se hace en el panel.',
+        'assistant_disabled' => 'Aidy está apagado en la central: lo enciende SAID.',
+        'assistant_permission_denied' => 'Tu rol no tiene Aidy en la central o tu cuenta no tiene el 2FA confirmado.',
+        'assistant_budget_exceeded' => 'Aidy llegó a su tope de gasto de este mes en la central. Lo sube el equipo técnico de SAID: es un ajuste del entorno y un despliegue.',
+        'assistant_user_inactive' => 'Tu usuario está inactivo: no puedes confirmar acciones de Aidy.',
+        'assistant_user_budget_exceeded' => 'Llegaste a tu tope personal de uso de Aidy en la central de este mes. Es el tope general por persona: se cambia en la configuración de Aidy de la central.',
+        'write_disabled' => 'Aidy no puede hacer cambios en la central ahora: SAID tiene que encenderlo y hace falta el permiso del módulo. Puedes hacerlo desde el panel central.',
+        'integrations_in_panel' => 'Agregar o quitar el paquete de integraciones (el MCP y Aidy del market) se hace en el panel.',
     ],
 
     'errors' => [
-        'assistant_turn_in_progress' => 'El asistente todavía está trabajando en tu pedido anterior. Espera a que termine.',
+        'assistant_turn_in_progress' => 'Aidy todavía está trabajando en tu pedido anterior. Espera a que termine.',
         'assistant_conversation_too_long' => 'Esta conversación ya es muy larga. Empieza una conversación nueva para seguir.',
         'confirmation_not_pending' => 'Esta acción ya se decidió o se está ejecutando.',
         'assistant_confirmation_forbidden' => 'Solo la persona que pidió esta acción puede confirmarla o rechazarla.',
         'assistant_choice_not_available' => 'Esa opción ya no se puede elegir. Escribe tu respuesta o pide las opciones de nuevo.',
-        'assistant_api_key_invalid' => 'La llave de API del market dejó de funcionar. Quien administra el asistente tiene que cambiarla o quitarla en su configuración.',
+        'assistant_api_key_invalid' => 'La llave de API del market dejó de funcionar. Quien administra Aidy tiene que cambiarla o quitarla en su configuración.',
         'assistant_mention_not_available' => 'Uno de los registros adjuntos ya no está disponible. Quítalo y vuelve a enviar.',
-        'assistant_attachments_denied' => 'No tienes permiso para adjuntar archivos en el asistente.',
+        'assistant_attachments_denied' => 'No tienes permiso para adjuntar archivos en Aidy.',
         'assistant_attachments_per_hour' => 'Llegaste al máximo de :max archivos por hora. Intenta de nuevo más tarde.',
         'assistant_attachment_count_failed' => 'No pude revisar el archivo ahora; intenta de nuevo.',
         'assistant_attachment_in_use' => 'Este archivo ya va en un mensaje: no se puede quitar.',
@@ -49,9 +49,9 @@ return [
         'assistant_cited_attachment_expired_image' => 'La :label ya venció: los archivos del chat duran :days días. Vuelve a subirla.',
         'assistant_cited_attachment_expired_document' => 'El :label ya venció: los archivos del chat duran :days días. Vuelve a subirlo.',
         'assistant_cited_attachment_expired_file' => 'El archivo «:filename» ya venció: los archivos del chat duran :days días. Vuelve a subirlo.',
-        'assistant_cited_attachment_rejected_image' => 'El asistente no pudo leer la :label. Vuelve a subirla en otro formato.',
-        'assistant_cited_attachment_rejected_document' => 'El asistente no pudo leer el :label. Vuelve a subirlo en otro formato.',
-        'assistant_cited_attachment_rejected_file' => 'El asistente no pudo leer el archivo «:filename». Vuelve a subirlo en otro formato.',
+        'assistant_cited_attachment_rejected_image' => 'Aidy no pudo leer la :label. Vuelve a subirla en otro formato.',
+        'assistant_cited_attachment_rejected_document' => 'Aidy no pudo leer el :label. Vuelve a subirlo en otro formato.',
+        'assistant_cited_attachment_rejected_file' => 'Aidy no pudo leer el archivo «:filename». Vuelve a subirlo en otro formato.',
     ],
 
     /*
@@ -77,13 +77,13 @@ return [
             'image' => 'No pude leer la imagen: parece dañada o incompleta.',
             'encoding' => 'No pude leer el texto: guárdalo como UTF-8 y vuelve a adjuntarlo.',
             'no_text' => 'No encontré texto que leer en el archivo (las imágenes de un documento no se leen).',
-            'api' => 'El asistente no puede leer este archivo: puede estar dañado o en un formato que no reconoce.',
+            'api' => 'Aidy no puede leer este archivo: puede estar dañado o en un formato que no reconoce.',
             'pages' => 'Tiene :pages páginas; el máximo es :max.',
             'estimated_pages' => 'Es demasiado largo para leerlo de una vez (≈ :pages páginas; el máximo es :max).',
             'rows' => 'Tiene :rows filas; el máximo es :max.',
             'cells' => 'La hoja es demasiado grande para leerla (el máximo es :max celdas).',
             'tokens' => 'Es demasiado largo para leerlo de una vez (≈ :tokens tokens; el máximo es :max).',
-            'request_bytes' => 'Pesa demasiado para mandárselo al asistente (≈ :size al mandarlo; el máximo es :max).',
+            'request_bytes' => 'Pesa demasiado para mandárselo a Aidy (≈ :size al mandarlo; el máximo es :max).',
         ],
     ],
 
@@ -123,7 +123,7 @@ return [
         'helpful_boolean' => 'Indica con sí o no si la respuesta te sirvió.',
         'comment_string' => 'El comentario debe ser texto.',
         'comment_max' => 'El comentario no puede pasar de 1000 caracteres.',
-        'feedback_not_an_answer' => 'Solo se califican las respuestas del asistente.',
+        'feedback_not_an_answer' => 'Solo se califican las respuestas de Aidy.',
         'attachment_file_required' => 'Elige un archivo.',
         'attachment_file_invalid' => 'El archivo no se pudo subir.',
         'attachments_list' => 'Los archivos adjuntos deben ir en una lista.',
@@ -525,6 +525,7 @@ return [
         'agreementId' => 'Acuerdo',
         'customerId' => 'Cliente (ID)',
         'billingDay' => 'Día de corte',
+        'requiresApproval' => 'Pide aprobación',
         'activeCharges' => 'Conceptos activos',
         'chargeType' => 'Concepto',
         'rate' => 'Tasa',
@@ -553,6 +554,13 @@ return [
         'targetInReview' => 'El beneficio sigue en revisión',
         'adminNotes' => 'Nota de SAID',
         'justification' => 'Justificación',
+        'days' => 'Días',
+        'time' => 'Hora',
+        'teacher' => 'Profesor principal',
+        'creates' => 'Horarios que se crean',
+        'existingAtThatTime' => 'Horarios del servicio que ya hay a esa hora',
+        'day' => 'Día',
+        'reference' => 'Referencia',
     ],
 
     'preview_values' => [

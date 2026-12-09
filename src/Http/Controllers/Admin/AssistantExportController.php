@@ -35,7 +35,7 @@ class AssistantExportController extends AssistantController
         $this->authorize('view', $export);
 
         if ($export->isExpired()) {
-            return response()->json(['message' => 'El archivo venció: pídelo de nuevo al asistente.', 'code' => 'assistant_export_expired'], 410);
+            return response()->json(['message' => 'El archivo venció: pídeselo de nuevo a Aidy.', 'code' => 'assistant_export_expired'], 410);
         }
 
         if ($export->status !== AssistantExportStatusEnum::Ready || $export->path === null) {

@@ -17,7 +17,7 @@ final class AssistantNaming
 {
     public const DEFAULT = 'assistant';
 
-    public const DEFAULT_EXPORT_CREATOR = 'MarketAid · asistente';
+    public const DEFAULT_EXPORT_CREATOR = 'MarketAid · Aidy';
 
     private static string $name = self::DEFAULT;
 
