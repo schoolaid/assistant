@@ -39,8 +39,8 @@ it('signs the files as the app says, and as the engine when it says nothing', fu
 
     expect($sheet->properties())->toBe(['title' => 'Buses', 'creator' => AssistantNaming::DEFAULT_EXPORT_CREATOR]);
 
-    config(['assistant.exports.creator' => 'SchoolAid · asistente']);
+    config(['assistant.exports.creator' => 'SchoolAid · Aidy']);
 
-    expect($sheet->properties())->toBe(['title' => 'Buses', 'creator' => 'SchoolAid · asistente'])
-        ->and(AssistantNaming::exportCreator())->toBe('SchoolAid · asistente');
+    expect($sheet->properties())->toBe(['title' => 'Buses', 'creator' => 'SchoolAid · Aidy'])
+        ->and(AssistantNaming::exportCreator())->toBe('SchoolAid · Aidy');
 });

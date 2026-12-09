@@ -297,6 +297,27 @@ reads the keys before that migration runs, but it cannot save or mark a key with
 before upgrading (see «Upgrading from 0.5.1»).
 `tests/SingleDatabase/KeyRotationTest.php` runs it.
 
+## Upgrading from 0.6.0
+
+0.6.1 changes texts only: the chat is called «Aidy» to the person who uses it. No migration, no
+contract, no route, no config key.
+
+- **What the engine says on its own** changes with the `require`: the message that closes a turn
+  when the workspace's own key stops working (`AssistantTurnRunner::API_KEY_REJECTED_MESSAGE`) or
+  when no key is left (`KEYS_EXHAUSTED_MESSAGE`), the footers of the PDFs it builds
+  (`AssistantExportPdf::DOCUMENT_FOOTER`, `TABLE_FOOTER`) and the 410 of an expired file.
+- **Who signs a file**: `AssistantNaming::DEFAULT_EXPORT_CREATOR` is «MarketAid · Aidy». An app
+  that leaves `exports.creator` empty signs with it; set your own there.
+- **Translations:** the published files are the app's, so the new words do not reach them on
+  their own. Replace «el asistente» / «the assistant» with «Aidy» in `access.*`,
+  `central_access.*`, `errors.*` (`assistant_turn_in_progress`, `assistant_api_key_invalid`,
+  `assistant_attachments_denied`, `assistant_cited_attachment_rejected_*`),
+  `attachments.rejections.api|request_bytes` and `validation.feedback_not_an_answer`, as in
+  `resources/lang/{es,en}/assistant.php`. The new `preview_labels` (`requiresApproval`, `days`,
+  `time`, `teacher`, `creates`, `existingAtThatTime`, `day`, `reference`) are MarketAid's.
+- Class names, routes, permission keys, tables and the `assistant` role of a message keep their
+  names. `tests/Engine/AidyTextsTest.php` checks the texts.
+
 ## Upgrading from 0.5.1
 
 0.6.0 brings «Imagen N», quoting a file of an earlier message, and the platform's keys in order with
