@@ -47,6 +47,12 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
 
     public const CITED_ATTACHMENT_NOT_AVAILABLE = 'assistant_cited_attachment_not_available';
 
+    public const SHARE_EMPTY = 'assistant_share_empty';
+
+    public const SHARE_NOT_FOUND = 'assistant_share_not_found';
+
+    public const SHARE_REVOKED = 'assistant_share_revoked';
+
     /**
      * @param  list<AssistantEntityRef>  $mentions  los registros adjuntos que no se pudieron resolver; van en la respuesta
      * @param  list<string>  $attachments  los ids de los archivos adjuntos que no se pueden mandar; van en la respuesta
@@ -151,6 +157,30 @@ class AssistantRequestRefused extends RuntimeException implements ShouldntReport
     public static function attachmentInUse(): self
     {
         return new self(self::ATTACHMENT_IN_USE, Response::HTTP_CONFLICT);
+    }
+
+    /**
+     * Compartir una conversación sin mensajes visibles: el enlace no tendría nada que mostrar.
+     */
+    public static function shareEmpty(): self
+    {
+        return new self(self::SHARE_EMPTY, Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /**
+     * Un enlace compartido que no existe en este market, o cuya conversación se borró.
+     */
+    public static function shareNotFound(): self
+    {
+        return new self(self::SHARE_NOT_FOUND, Response::HTTP_NOT_FOUND);
+    }
+
+    /**
+     * Un enlace compartido que su autor dejó de compartir: queda muerto para siempre.
+     */
+    public static function shareRevoked(): self
+    {
+        return new self(self::SHARE_REVOKED, Response::HTTP_GONE);
     }
 
     public static function attachmentExpired(): self

@@ -15,7 +15,8 @@ use Illuminate\Support\Str;
 
 /**
  * Guarda, quita y describe las llaves de Anthropic del asistente: las generales de SAID (`tenant_id` null, una lista en
- * orden: {@see self::add()}, {@see self::reorder()}, {@see self::deleteGeneral()}) y la propia de cada market. Antes de guardar, la prueba con `GET /v1/models` (gratis, no consume tokens): si Anthropic no la acepta o no
+ * orden: {@see self::add()}, {@see self::reorder()}, {@see self::deleteGeneral()},
+ * {@see self::reactivateGeneral()}) y la propia de cada market. Antes de guardar, la prueba con `GET /v1/models` (gratis, no consume tokens): si Anthropic no la acepta o no
  * se pudo probar, no se guarda. Ninguna respuesta lleva la llave: {@see self::state()} da `last4` y el estado.
  *
  * Guardar o quitar la llave propia de un market borra su marca de lectura de links rechazada ({@see AssistantLinks}):
@@ -36,20 +37,17 @@ class AssistantApiKeys
     }
 
     /**
-     * La llave propia de un market o, con `$tenantId` null, la **primera** general de SAID (la reemplaza o la crea).
+     * La llave propia de un market (la reemplaza o la crea). Las generales de SAID van por {@see self::add()}.
      *
      * @throws AssistantSettingsRejected 422 `assistant_api_key_invalid` en `errors.api_key`
      */
-    public function save(?string $tenantId, string $apiKey, ?string $updatedBy): AssistantApiKey
+    public function save(string $tenantId, string $apiKey, ?string $updatedBy): AssistantApiKey
     {
         $apiKey = $this->verified($apiKey);
 
-        $row = $this->find($tenantId) ?? new AssistantApiKey(['tenant_id' => $tenantId, 'position' => $tenantId === null ? 1 : null]);
+        $row = $this->find($tenantId) ?? new AssistantApiKey(['tenant_id' => $tenantId]);
         $this->store($row, $apiKey, $updatedBy);
-
-        if ($tenantId !== null) {
-            $this->links->clearUnavailable($tenantId);
-        }
+        $this->links->clearUnavailable($tenantId);
 
         return $row;
     }
@@ -97,15 +95,12 @@ class AssistantApiKeys
     }
 
     /**
-     * Quita la llave propia de un market o, con `$tenantId` null, la primera general de SAID.
+     * Quita la llave propia de un market. Las generales de SAID se quitan por id con {@see self::deleteGeneral()}.
      */
-    public function delete(?string $tenantId): void
+    public function delete(string $tenantId): void
     {
         $this->find($tenantId)?->delete();
-
-        if ($tenantId !== null) {
-            $this->links->clearUnavailable($tenantId);
-        }
+        $this->links->clearUnavailable($tenantId);
     }
 
     /**
@@ -129,6 +124,33 @@ class AssistantApiKeys
             'exhausted_until' => $until->setTimezone(config('app.timezone')),
             'last_error' => Str::limit($error, self::MAX_ERROR_CHARS - 3),
         ]);
+    }
+
+    /**
+     * Devuelve antes de tiempo una llave general de SAID agotada (por ejemplo, porque subieron su límite en Anthropic):
+     * borra `exhausted_until` y el `last_error` que dejó {@see self::markExhausted()}, en su misma posición. El resolver
+     * lee la lista de la base en cada pedido, así que el siguiente ya puede tomarla. Una llave que no está agotada no
+     * cambia. False si el id no es de una general.
+     *
+     * @throws AssistantSettingsRejected 422 `assistant_api_key_not_reactivatable` en `errors.id` si Anthropic la rechazó
+     */
+    public function reactivateGeneral(int $id, ?string $updatedBy): bool
+    {
+        $key = AssistantApiKey::query()->whereNull('tenant_id')->find($id);
+
+        if ($key === null) {
+            return false;
+        }
+
+        if ($key->status === AssistantApiKeyStatusEnum::Invalid) {
+            throw AssistantSettingsRejected::on('id', AssistantSettingsRejected::API_KEY_NOT_REACTIVATABLE);
+        }
+
+        if ($key->exhausted_until !== null) {
+            $key->fill(['exhausted_until' => null, 'last_error' => null, 'updated_by' => $updatedBy])->save();
+        }
+
+        return true;
     }
 
     /**
@@ -192,12 +214,8 @@ class AssistantApiKeys
         return $env === '' ? null : 'assistant:env-key-exhausted:'.substr(hash('sha256', $env), 0, 16);
     }
 
-    private function find(?string $tenantId): ?AssistantApiKey
+    private function find(string $tenantId): ?AssistantApiKey
     {
-        if ($tenantId === null) {
-            return app(AssistantSettings::class)->generalKeys()->first();
-        }
-
         return AssistantApiKey::query()->where('tenant_id', $tenantId)->first();
     }
 

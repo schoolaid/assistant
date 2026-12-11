@@ -52,6 +52,9 @@ return [
         'assistant_cited_attachment_rejected_image' => 'Aidy could not read :label. Upload it again in another format.',
         'assistant_cited_attachment_rejected_document' => 'Aidy could not read :label. Upload it again in another format.',
         'assistant_cited_attachment_rejected_file' => 'Aidy could not read the file «:filename». Upload it again in another format.',
+        'assistant_share_empty' => 'There is nothing to share yet: write something in the conversation first.',
+        'assistant_share_not_found' => 'This shared conversation was not found. Check the link.',
+        'assistant_share_revoked' => 'This link is no longer available: the person who shared it stopped sharing it.',
     ],
 
     /*
@@ -94,6 +97,7 @@ return [
         'assistant_api_key_invalid' => 'The key was not saved: :reason',
         'assistant_own_key_not_allowed' => 'SAID has not enabled an own key for this market.',
         'assistant_api_keys_order_invalid' => 'The order must list every SAID key exactly once.',
+        'assistant_api_key_not_reactivatable' => 'Anthropic rejected this key: remove it and add another one.',
         'api_key_empty' => 'enter the key.',
         'api_key_rejected' => 'Anthropic did not accept it. Check that it is complete and active.',
         'api_key_unreachable' => 'could not reach Anthropic to test it. Try again in a moment.',
@@ -556,6 +560,11 @@ return [
         'existingAtThatTime' => "The service's schedules already at that time",
         'day' => 'Day',
         'reference' => 'Reference',
+        'category' => 'Category',
+        'sku' => 'SKU',
+        'barcode' => 'Barcode',
+        'availableForPurchase' => 'Available for purchase',
+        'similarItems' => 'Similar items',
     ],
 
     'preview_values' => [
@@ -623,6 +632,8 @@ return [
             'email' => 'Email',
             'phone' => 'Phone',
             'name' => 'Name',
+            'sku' => 'SKU',
+            'barcode' => 'Barcode',
         ],
         'team_role' => [
             'member' => 'Member',

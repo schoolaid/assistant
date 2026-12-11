@@ -24,6 +24,8 @@ class AssistantSettingsRejected extends RuntimeException implements ShouldntRepo
 
     public const API_KEYS_ORDER_INVALID = 'assistant_api_keys_order_invalid';
 
+    public const API_KEY_NOT_REACTIVATABLE = 'assistant_api_key_not_reactivatable';
+
     /**
      * @param  array<string, list<string>>  $errors  por campo
      */

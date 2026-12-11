@@ -7,11 +7,13 @@ use SchoolAid\Assistant\Enums\AssistantLimitEnum;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantAttachmentController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantConfirmationController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantConversationController;
+use SchoolAid\Assistant\Http\Controllers\Admin\AssistantConversationShareController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantEntityController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantExportController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantFeedbackController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantMessageController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantSettingsController;
+use SchoolAid\Assistant\Http\Controllers\Admin\AssistantSharedConversationController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantSuggestionController;
 use SchoolAid\Assistant\Http\Controllers\Admin\AssistantTurnController;
 use SchoolAid\Assistant\Http\Middleware\EnsureAssistantAccess;
@@ -34,6 +36,8 @@ final class AssistantRoutes
      *
      * - La configuración (llave propia, límites y consumo) pide el permiso de configurar en el controller y sus
      *   FormRequest, pero no el asistente encendido: va fuera de la doble llave.
+     * - Compartir y dejar de compartir una conversación (solo el autor), con la doble llave y el limitador del chat.
+     *   Leer lo compartido va aparte ({@see self::shared()}): no pide la doble llave.
      *
      * @param  string  $prefix  segmento de URL de las rutas
      * @param  string  $name  prefijo de sus nombres, con el punto final
@@ -41,6 +45,16 @@ final class AssistantRoutes
     public static function panel(string $prefix = 'assistant', string $name = 'assistant.'): void
     {
         self::chat($prefix, $name);
+
+        Route::prefix($prefix)
+            ->middleware([EnsureAssistantAccess::class, self::throttle()])
+            ->name($name)
+            ->group(function (): void {
+                Route::post('conversations/{conversation}/share', [AssistantConversationShareController::class, 'store'])
+                    ->whereNumber('conversation')->name('conversations.share.store');
+                Route::delete('conversations/{conversation}/share', [AssistantConversationShareController::class, 'destroy'])
+                    ->whereNumber('conversation')->name('conversations.share.destroy');
+            });
 
         Route::prefix("{$prefix}/settings")
             ->name("{$name}settings.")
@@ -105,6 +119,27 @@ final class AssistantRoutes
                     Route::delete('attachments/{attachment}', [AssistantAttachmentController::class, 'destroy'])
                         ->whereUuid('attachment')->name('attachments.destroy');
                 });
+            });
+    }
+
+    /**
+     * Leer una conversación compartida y bajar sus archivos: sin la doble llave (quien lee no necesita el permiso del
+     * asistente, y el enlace se sigue leyendo si el market apaga el asistente), sin el limitador del chat y sin la
+     * policy de dueño. La app las monta detrás de la sesión de su panel: solo su staff, nunca un cliente ni un anónimo.
+     * Mismo prefijo de URL y de nombres que {@see self::panel()}: `download_url` de cada archivo se arma con él.
+     *
+     * @param  string  $prefix  segmento de URL de las rutas
+     * @param  string  $name  prefijo de sus nombres, con el punto final
+     */
+    public static function shared(string $prefix = 'assistant', string $name = 'assistant.'): void
+    {
+        Route::prefix($prefix)
+            ->name("{$name}shared.")
+            ->group(function (): void {
+                Route::get('shared/{token}', [AssistantSharedConversationController::class, 'show'])
+                    ->where('token', '[A-Za-z0-9]+')->name('show');
+                Route::get('shared/{token}/attachments/{attachment}/download', [AssistantSharedConversationController::class, 'download'])
+                    ->where('token', '[A-Za-z0-9]+')->whereUuid('attachment')->name('attachments.download');
             });
     }
 

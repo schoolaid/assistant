@@ -52,6 +52,9 @@ return [
         'assistant_cited_attachment_rejected_image' => 'Aidy no pudo leer la :label. Vuelve a subirla en otro formato.',
         'assistant_cited_attachment_rejected_document' => 'Aidy no pudo leer el :label. Vuelve a subirlo en otro formato.',
         'assistant_cited_attachment_rejected_file' => 'Aidy no pudo leer el archivo «:filename». Vuelve a subirlo en otro formato.',
+        'assistant_share_empty' => 'No hay mensajes que compartir todavía: escribe algo en la conversación primero.',
+        'assistant_share_not_found' => 'No encontré esta conversación compartida. Revisa el enlace.',
+        'assistant_share_revoked' => 'Este enlace ya no está disponible: quien lo compartió dejó de compartirlo.',
     ],
 
     /*
@@ -96,6 +99,7 @@ return [
         'assistant_api_key_invalid' => 'No se guardó la llave: :reason',
         'assistant_own_key_not_allowed' => 'SAID no tiene habilitada la llave propia para este market.',
         'assistant_api_keys_order_invalid' => 'El orden tiene que traer cada llave de SAID una sola vez.',
+        'assistant_api_key_not_reactivatable' => 'Esta llave fue rechazada por Anthropic: quítala y agrega otra.',
         'api_key_empty' => 'escribe la llave.',
         'api_key_rejected' => 'Anthropic no la aceptó. Revisa que esté completa y activa.',
         'api_key_unreachable' => 'no se pudo conectar con Anthropic para probarla. Intenta de nuevo en un momento.',
@@ -561,6 +565,11 @@ return [
         'existingAtThatTime' => 'Horarios del servicio que ya hay a esa hora',
         'day' => 'Día',
         'reference' => 'Referencia',
+        'category' => 'Categoría',
+        'sku' => 'SKU',
+        'barcode' => 'Código de barras',
+        'availableForPurchase' => 'Disponible para comprar',
+        'similarItems' => 'Artículos parecidos',
     ],
 
     'preview_values' => [
@@ -628,6 +637,8 @@ return [
             'email' => 'Correo',
             'phone' => 'Teléfono',
             'name' => 'Nombre',
+            'sku' => 'SKU',
+            'barcode' => 'Código de barras',
         ],
         'team_role' => [
             'member' => 'Integrante',
