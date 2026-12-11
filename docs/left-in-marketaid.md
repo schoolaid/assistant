@@ -6,10 +6,10 @@ MarketAid's `tests/Unit/Assistant/AssistantBoundaryTest.php`. That list is the s
 the sync reads it; this page says **why** each group stays, so a later sync can tell a new file
 that belongs to the engine from one that belongs to MarketAid.
 
-Last reviewed against MarketAid `origin/master` `72f2a5524219` (2026-12-07): 182 engine files and
-8 shared files travel, 88 stay. Its engine is the same as the one of `v0.6.0` (synced from
-`14ead0880f83`): no file under `app/Modules/Assistant`, the shared files or the translations
-changed between the two.
+Last reviewed against MarketAid `origin/master` `1e0e494a6043` (2026-12-11, the merge of
+`asistente-crear-articulo`): 189 engine files and 9 shared files travel, 88 stay. Since the review of
+`72f2a5524219` the list of what stays did not change; what came in travels (see «Reviewed in the
+sync of 2026-12-11» below).
 
 ## The rule
 
@@ -49,6 +49,18 @@ A file stays when it is one of these, and travels otherwise:
 - **Config.** `config/assistant.php` is the package's own; a new config key in MarketAid is copied
   by hand.
 
+## Reviewed in the sync of 2026-12-11
+
+What MarketAid's `master` brought between `9d91e0643b71` (the sync of 0.6.1) and `1e0e494a6043`:
+
+| What | Where | Travels? |
+|---|---|---|
+| Sharing a conversation by a read-only link (`compartir-chat-aidy`) | `Models/AssistantConversationShare.php`, `Services/Sharing/`, `Http/Controllers/Admin/AssistantConversationShareController.php`, `AssistantSharedConversationController.php`, three resources, `AssistantRoutes::panel()` and `shared()`, `AssistantConversationResource` (`share`), its factory | **Yes.** It imports nothing of MarketAid and keeps to the workspace (`InWorkspace`). Its table is written here: `database/migrations/2026_12_07_120000_create_assistant_conversation_shares_table.php` (MarketAid's is in `database/migrations/tenant/`, not copied). |
+| The platform's keys only by id (`llaves-asistente-limpieza`) and reactivating an exhausted one (`llaves-asistente-reactivar`) | `Services/Settings/AssistantApiKeys.php`, `AssistantSettingsRejected.php` | **Yes**, the engine services. The central controller that calls them (`CentralAssistantSettingsController`) stays, as before. |
+| `save-item` (create a simple catalogue item, `asistente-crear-articulo`) and `create-change-request` (`asistente-crear-solicitud`) | `app/Mcp/Tools/…`, outside the module | **No:** MarketAid's MCP tools over its inventory and its change requests. Only the texts of `save-item`'s preview travel with the translations (`preview_labels.category|sku|barcode|availableForPurchase|similarItems`, `preview_values.duplicate_match.sku|barcode`). |
+| Their write groups in `config/assistant.php` (`tool_groups.save-item`, `tool_groups.create-change-request`) | MarketAid's config | **No:** `tool_groups` is the app's own (it names the app's tools). |
+| Task evals of those tools | `Services/Evaluation/TaskEvalFixtures.php`, `TaskEvalRunner.php` | **No**, as before. |
+
 ## Pending in MarketAid
 
 `ASSISTANT_PENDING_IMPORTS` (engine files that still import MarketAid classes) lists only
@@ -56,6 +68,6 @@ A file stays when it is one of these, and travels otherwise:
 `App\Mcp\Support\HelpBank`/`HelpPages`, which the sync moves into the package (`src/Help`). The
 sync reports no blockers.
 
-Work not in `origin/master` does not travel: for example, the branch of
-`marketaid/asistente-crear-horario` adds a MarketAid dependency to `TaskEvalFixtures.php`, which
-stays in MarketAid anyway.
+Work not in `origin/master` does not travel. On 2026-12-11 MarketAid is still building
+`asistente-crear-rutina`, `asistente-asignar-rutina`, `asistente-modulos-encendidos` and
+`asistente-activar-cliente`: they come with the next sync, once merged.

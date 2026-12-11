@@ -82,7 +82,9 @@ Then, in the app:
 
 - **Routes**: call `AssistantRoutes::panel($prefix, $namePrefix)` inside the route group where the
   session, the person and the workspace are already resolved. The package registers the rate
-  limiter (per workspace and person) under the assistant's name.
+  limiter (per workspace and person) under the assistant's name. To let the staff read a shared
+  conversation, also call `AssistantRoutes::shared($prefix, $namePrefix)`, with the same prefix and
+  names, behind the panel's session and workspace (see «Sharing a conversation»).
 - **Policy**: register the app's policy for the five workspace models; a conversation and what
   hangs from it belong to their author.
 - **Queue**: a connection and a queue both named `assistant`, with their own worker.
@@ -297,6 +299,69 @@ app's platform screen `add()`, `deleteGeneral($id)` and `reorder($ids)` (422
 reads the keys before that migration runs, but it cannot save or mark a key without it: run it
 before upgrading (see «Upgrading from 0.5.1»).
 `tests/SingleDatabase/KeyRotationTest.php` runs it.
+
+Since 0.7.0 `save($tenantId)` and `delete($tenantId)` take only a workspace's own key (a string); the
+platform's keys go by `add()`, `deleteGeneral($id)` and `reorder($ids)`. `reactivateGeneral($id,
+$updatedBy)` gives back an exhausted platform key before its date (the platform raised its limit in
+Anthropic's console): it clears `exhausted_until` and the mark's `last_error`, in the same position;
+it answers false for an id that is not a platform key, and throws 422
+`assistant_api_key_not_reactivatable` (on `errors.id`) for a key Anthropic rejected (`invalid`).
+`tests/SingleDatabase/KeyReactivationTest.php` runs it.
+
+## Sharing a conversation
+
+The author of a conversation may share it by a read-only link with the staff of the same workspace.
+The link carries only a token (40 random characters), never the conversation's id.
+
+- **Share:** `POST {prefix}/conversations/{id}/share` (registered by `AssistantRoutes::panel()`, with
+  the assistant's access and rate limiter; only the author: the app's policy, `update`) answers 200
+  with `{token, shared_at, up_to_message_id, is_current}`. The link is frozen at the last visible
+  message; sharing again keeps the token and moves the cut forward. 422 `assistant_share_empty` with
+  no visible message.
+- **Stop sharing:** `DELETE {prefix}/conversations/{id}/share` answers 204. The token is dead for
+  good (410 `assistant_share_revoked`); sharing again makes another one.
+- **The conversation** carries `share` (the active link or null) in the list, on create and in
+  `conversation` of `GET …/messages`; `is_current` false means the link does not show the latest
+  messages. The panel builds the URL with the token on its own host.
+- **Read:** `GET {prefix}/shared/{token}` and `GET {prefix}/shared/{token}/attachments/{id}/download`
+  come from `AssistantRoutes::shared()`, which the app mounts behind its panel's session and
+  workspace but **outside** the assistant's access: whoever reads needs neither the assistant's
+  permission nor to be the author, and the link is still read if the workspace switches the
+  assistant off. It gives `{title, shared_by: {name}, shared_at, messages}` up to the cut, without
+  what is internal or only the author's (no `helpful`; the Confirm card without its preview, result
+  or undo; an export without its download). 404 `assistant_share_not_found` for a token that does not
+  exist in the workspace. The records of each message are labelled as the person who reads.
+- **Its table** is `<name>_conversation_shares`, a workspace table (`workspace_column` in a single
+  database, so a token of another workspace is not found), from the package's migration
+  `2026_12_07_120000`. The engine reads it to list conversations: on MySQL a missing table (`42S02`)
+  reads as no link, on SQLite or PostgreSQL it throws.
+
+`tests/SingleDatabase/ConversationSharingTest.php` runs it as a single-database app.
+
+## Upgrading from 0.6.1
+
+0.7.0 brings sharing a conversation, reactivating an exhausted platform key and the texts of
+MarketAid's `save-item` preview. It changes two signatures, so it is a minor version: `^0.6` does
+not take it.
+
+1. **A migration:** `<name>_conversation_shares`, with the columns of the package's
+   `database/migrations/2026_12_07_120000_create_assistant_conversation_shares_table.php` (a workspace
+   table: it takes `workspace_column`), or publish them again with `--tag=assistant-migrations`. On
+   MySQL the chat keeps working until it runs (listing and reading conversations read a missing
+   table as no link), but sharing fails: run it right after the deploy. **An app whose tests run on
+   SQLite adds it to its test schema**: without it every conversation list and read throws.
+2. **`AssistantApiKeys::save()` and `delete()` no longer take null** (the first platform key): call
+   `add()` and `deleteGeneral($id)` for the platform's keys. A call with null is a `TypeError`.
+3. **Routes:** the share and stop-sharing endpoints come with `AssistantRoutes::panel()`, behind the
+   app's policy (`update` on the conversation, the author). Reading a shared conversation needs
+   `AssistantRoutes::shared()`; an app that does not mount it has links nobody can open, so its
+   panel should not offer them yet.
+4. **Translations:** add to `lang/<locale>/<name>.php` `errors.assistant_share_empty`,
+   `errors.assistant_share_not_found`, `errors.assistant_share_revoked` and
+   `settings.assistant_api_key_not_reactivatable`, as in `resources/lang/{es,en}/assistant.php`. The
+   new `preview_labels` (`category`, `sku`, `barcode`, `availableForPurchase`, `similarItems`) and
+   `preview_values.duplicate_match.sku|barcode` are MarketAid's (its `save-item`).
+5. **The panel** may read `share` on each conversation; every field is additive.
 
 ## Upgrading from 0.6.0
 
