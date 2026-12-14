@@ -308,6 +308,12 @@ it answers false for an id that is not a platform key, and throws 422
 `assistant_api_key_not_reactivatable` (on `errors.id`) for a key Anthropic rejected (`invalid`).
 `tests/SingleDatabase/KeyReactivationTest.php` runs it.
 
+Since 0.8.0 `add()` refuses a key that is already on the platform's list, in any state, before it
+asks Anthropic: 422 `assistant_api_key_duplicate` on `errors.api_key`, with the text of
+`settings.assistant_api_key_duplicate` (`:last4` is the repeated key's). It compares with each
+platform key decrypted; a row that does not decrypt (another `APP_KEY`) does not count.
+`tests/SingleDatabase/KeyReactivationTest.php` runs it too.
+
 ## Sharing a conversation
 
 The author of a conversation may share it by a read-only link with the staff of the same workspace.
@@ -337,6 +343,32 @@ The link carries only a token (40 random characters), never the conversation's i
   reads as no link, on SQLite or PostgreSQL it throws.
 
 `tests/SingleDatabase/ConversationSharingTest.php` runs it as a single-database app.
+
+## Upgrading from 0.7.0
+
+0.8.0 is the sync of MarketAid `origin/master` `6030494a76fd` (2026-12-14). It removes a public
+constant (`TaskEvalSet::PATH`), so it is a minor version: `^0.7` does not take it. No migration, no
+contract, no route, no config key.
+
+1. **The task eval set** (`Services/Evaluation/TaskEvalSet`): MarketAid keeps its cases one file per
+   case, in `docs/modules/_qa-bank/assistant-task-eval/<id>.json`, so two tasks that add a case each
+   merge without a conflict. `load($file)` reads only that file (`meta` + `items`), with the same
+   cases and errors as in 0.7.0: an app that keeps its own set in one file changes nothing.
+   `load($directory)` and `fromDirectory($directory, ?$legacyFile)` read a folder of cases (by file
+   name; a case not named after its id, or an id twice, throws). `load()` with no path reads
+   MarketAid's folder (`DIRECTORY`) and its old file (`LEGACY_PATH`) under `base_path()`, as it
+   read MarketAid's file before: an app passes its own path. `TaskEvalSet::PATH` is gone; use your
+   own path or `LEGACY_PATH`. `OutputEvalSet` is unchanged. `tests/Engine/TaskEvalSetTest.php` runs it.
+2. **A repeated platform key** is refused by `AssistantApiKeys::add()` (see «The platform's keys in
+   order, with rotation»). An app whose platform screen adds keys shows the new 422 like
+   `assistant_api_key_invalid`.
+3. **Translations:** add `settings.assistant_api_key_duplicate` to `lang/<locale>/<name>.php`, as in
+   `resources/lang/{es,en}/assistant.php`; without it the 422 carries the key's name as its text. The
+   new `preview_labels` (`parameter`, `routineState`, `exercises`, `affiliateNumber`, `routine`,
+   `trainees`…), `preview_labels.subscriptionsStillActive|nextBillingDate` and
+   `preview_values.training_routine_change.*` are MarketAid's (its `update-parameter`,
+   `connect-zuma-affiliate`, `save-training-routine`, `assign-training-routine`,
+   `create-change-request` and `update-customer` previews).
 
 ## Upgrading from 0.6.1
 
@@ -523,4 +555,5 @@ app that already ran it, or wrote its own, does not run it again.
 
 - MarketAid does not require the package: it keeps its own copy of the engine, config,
   translations and migrations until it switches; they are the source of the ones here.
-- The task eval (`assistant:eval`) stays in MarketAid.
+- The task eval (`assistant:eval`: its command, fixtures and runner) stays in MarketAid; the set
+  reader (`TaskEvalSet`, `OutputEvalSet`) travels, and an app runs its own eval over it.

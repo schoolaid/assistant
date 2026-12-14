@@ -6,10 +6,10 @@ MarketAid's `tests/Unit/Assistant/AssistantBoundaryTest.php`. That list is the s
 the sync reads it; this page says **why** each group stays, so a later sync can tell a new file
 that belongs to the engine from one that belongs to MarketAid.
 
-Last reviewed against MarketAid `origin/master` `1e0e494a6043` (2026-12-11, the merge of
-`asistente-crear-articulo`): 189 engine files and 9 shared files travel, 88 stay. Since the review of
-`72f2a5524219` the list of what stays did not change; what came in travels (see «Reviewed in the
-sync of 2026-12-11» below).
+Last reviewed against MarketAid `origin/master` `6030494a76fd` (2026-12-14, the merge of
+`docs-sin-choques`): 189 engine files and 9 shared files travel, 88 stay. Since the review of
+`1e0e494a6043` the list of what stays did not change (see «Reviewed in the sync of 2026-12-14»
+below).
 
 ## The rule
 
@@ -48,6 +48,18 @@ A file stays when it is one of these, and travels otherwise:
   gives `AssistantRoutes::panel()`.
 - **Config.** `config/assistant.php` is the package's own; a new config key in MarketAid is copied
   by hand.
+
+## Reviewed in the sync of 2026-12-14
+
+What MarketAid's `master` brought between `1e0e494a6043` (the sync of 0.7.0) and `6030494a76fd`:
+
+| What | Where | Travels? |
+|---|---|---|
+| The task eval, one file per case (`docs-sin-choques`) | `Services/Evaluation/TaskEvalSet.php` | **Yes**, the reader: `load($file)` as before, `fromDirectory()`, `DIRECTORY` and `LEGACY_PATH`. Its default (`load()` with no path) still points at MarketAid's `docs/modules/_qa-bank/`, as `PATH` did: an app passes its own path. The cases themselves (`docs/modules/_qa-bank/assistant-task-eval/*.json`) are MarketAid's and are not copied. |
+| The task eval's command, fixtures and runner (cases for the tools below) | `Console/EvaluateAssistantCommand.php`, `TaskEvalFixtures.php`, `TaskEvalRunner.php` | **No**, as before. |
+| Refusing a platform key already on the list (`llaves-asistente-repetida`) | `Services/Settings/AssistantApiKeys.php`, `AssistantSettingsRejected.php` (`assistant_api_key_duplicate`) | **Yes**, the engine services and their text (`settings.assistant_api_key_duplicate`). |
+| New write tools: `update-parameter`, `connect-zuma-affiliate`, `save-training-routine`, `assign-training-routine`, `update-customer` as a group 2 write, and `create-change-request`'s card without fallback labels | `app/Mcp/Tools/…`, outside the module; their cards in `Support/AssistantPreviewDetails.php`, their records in `Services/Entities/AssistantEntityLabeler.php` and `Services/Agent/AssistantInstructions.php` | **No:** MarketAid's tools and its contract implementations. Only their preview texts travel with the translations (`preview_labels.parameter…runsInBackground`, `preview_labels.subscriptionsStillActive|nextBillingDate`, `preview_values.training_routine_change.*`). |
+| Their write groups, `entities.update-customer`, an empty `panel_only` and `set-app-school-lookup` off the chat in `config/assistant.php` | MarketAid's config | **No:** they name MarketAid's tools; `config/` is the package's own. |
 
 ## Reviewed in the sync of 2026-12-11
 

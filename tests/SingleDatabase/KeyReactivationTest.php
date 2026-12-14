@@ -70,3 +70,26 @@ it('says false for a workspace\'s own key or an id that does not exist', functio
         ->and(app(AssistantApiKeys::class)->reactivateGeneral(999, 'staff:5'))->toBeFalse()
         ->and($own->refresh()->exhausted_until)->not->toBeNull();
 });
+
+/*
+| A platform key that is already on the list, in any state, is refused before Anthropic is asked
+| (MarketAid's `llaves-asistente-repetida`). Its text, `settings.assistant_api_key_duplicate` with
+| `:last4`, comes from the app's published translations.
+*/
+
+it('refuses a platform key that is already on the list, without asking Anthropic', function () {
+    \Illuminate\Support\Facades\Http::fake();
+    $existing = reactivationKey(null, AssistantApiKeyStatusEnum::Invalid, 1, false);
+
+    try {
+        app(AssistantApiKeys::class)->add('  '.$existing->api_key.' ', 'staff:5');
+        $this->fail('The repeated key was saved.');
+    } catch (AssistantSettingsRejected $rejected) {
+        expect($rejected->errorCode)->toBe(AssistantSettingsRejected::API_KEY_DUPLICATE)
+            ->and($rejected->httpStatus)->toBe(422)
+            ->and(array_keys($rejected->errors))->toBe(['api_key']);
+    }
+
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+    expect(AssistantApiKey::query()->whereNull('tenant_id')->count())->toBe(1);
+});
