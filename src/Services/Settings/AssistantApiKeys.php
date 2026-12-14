@@ -7,6 +7,7 @@ use SchoolAid\Assistant\Services\Anthropic\AnthropicSettings;
 use SchoolAid\Assistant\Enums\AssistantApiKeyStatusEnum;
 use SchoolAid\Assistant\Models\AssistantApiKey;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -53,12 +54,14 @@ class AssistantApiKeys
     }
 
     /**
-     * Agrega una llave general de SAID al final de la lista.
+     * Agrega una llave general de SAID al final de la lista. Una que ya está en la lista (en cualquier estado) se rechaza
+     * antes de probarla con Anthropic.
      *
-     * @throws AssistantSettingsRejected 422 `assistant_api_key_invalid` en `errors.api_key`
+     * @throws AssistantSettingsRejected 422 `assistant_api_key_duplicate` o `assistant_api_key_invalid` en `errors.api_key`
      */
     public function add(string $apiKey, ?string $updatedBy): AssistantApiKey
     {
+        $this->rejectDuplicateGeneral(trim($apiKey));
         $apiKey = $this->verified($apiKey);
         $last = (int) AssistantApiKey::query()->whereNull('tenant_id')->max('position');
 
@@ -217,6 +220,31 @@ class AssistantApiKeys
     private function find(string $tenantId): ?AssistantApiKey
     {
         return AssistantApiKey::query()->where('tenant_id', $tenantId)->first();
+    }
+
+    /**
+     * Compara con el valor descifrado de cada llave general (son pocas). Una fila que no se descifra (otra `APP_KEY`) no
+     * cuenta como repetida.
+     *
+     * @throws AssistantSettingsRejected 422 `assistant_api_key_duplicate` en `errors.api_key`
+     */
+    private function rejectDuplicateGeneral(string $apiKey): void
+    {
+        if ($apiKey === '') {
+            return;
+        }
+
+        $duplicate = AssistantApiKey::query()->whereNull('tenant_id')->get()->first(function (AssistantApiKey $key) use ($apiKey): bool {
+            try {
+                return hash_equals((string) $key->api_key, $apiKey);
+            } catch (DecryptException) {
+                return false;
+            }
+        });
+
+        if ($duplicate !== null) {
+            throw AssistantSettingsRejected::on('api_key', AssistantSettingsRejected::API_KEY_DUPLICATE, ['last4' => $duplicate->last4]);
+        }
     }
 
     /**

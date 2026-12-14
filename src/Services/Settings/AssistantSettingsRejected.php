@@ -20,6 +20,8 @@ class AssistantSettingsRejected extends RuntimeException implements ShouldntRepo
 
     public const API_KEY_INVALID = 'assistant_api_key_invalid';
 
+    public const API_KEY_DUPLICATE = 'assistant_api_key_duplicate';
+
     public const OWN_KEY_NOT_ALLOWED = 'assistant_own_key_not_allowed';
 
     public const API_KEYS_ORDER_INVALID = 'assistant_api_keys_order_invalid';
