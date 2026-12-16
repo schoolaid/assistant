@@ -344,6 +344,43 @@ The link carries only a token (40 random characters), never the conversation's i
 
 `tests/SingleDatabase/ConversationSharingTest.php` runs it as a single-database app.
 
+## Upgrading from 0.8.0
+
+0.9.0 requires `laravel/mcp` `^1.4` (it was `^0.5.9`), as MarketAid does since `97ff2085defe`
+(2026-12-15). 0.5.9 has two advisories: PKSA-5q4v «Insecure OAuth Redirect» (< 0.9.6, in the
+package's client registration for the MCP's OAuth) and PKSA-dy2g, SSRF (< 1.2.1, in the package's
+MCP client). The engine is the one of 0.8.0 (MarketAid `6030494a76fd`, no sync): the classes it uses
+(`Request`, `Response`, `ResponseFactory`, `Tool`, `Support\ValidationMessages`) keep their API in
+1.4. No migration, no contract, no route, no config key, no translation. It is a minor version
+because the app has to move its own MCP server to 1.x with it: `^0.8` does not take it.
+
+1. **Update both, and only them:** `composer update laravel/mcp schoolaid/assistant` with
+   `"laravel/mcp": "^1.4"` and `"schoolaid/assistant": "^0.9.0"`. laravel/mcp 1.4 needs Laravel
+   `^12.41.1|^13.0` and `symfony/mime`, `symfony/process` and `symfony/yaml` `^7.4|^8.0`.
+2. **What the assistant's tools see:** `Request::get()` reads with dot notation (`data_get`), in the
+   chat as over MCP: `get('filters.status')` is the nested value, and an argument whose name has a
+   dot no longer reads by that name. The bridge still turns an exception into an error result with
+   only its class, and sends the model only a tool's name, description and input schema (1.x adds
+   `title` and `annotations` to `toArray()`). `tests/Engine/McpToolBridgeTest.php` runs real tools
+   through the bridge.
+3. **What changes in the app's own MCP server** (not in this package; MarketAid's
+   `docs/modules/platform/dev/api/mcp/` has the details):
+   - `Laravel\Mcp\Server\Transport\JsonRpcRequest|JsonRpcResponse` moved to `Laravel\Mcp\Transport\…`.
+   - `Request::sessionId()`, `setSessionId()`, the `MCP-Session-Id` header and the
+     `SessionInitialized` event are gone. An app that logs the session id issues its own (MarketAid's
+     `IssueMcpSessionId` middleware puts a UUID on each successful `initialize`).
+   - `Mcp::web()` adds `ValidateOrigin`: a POST with an `Origin` that is not loopback, `app.url` or
+     `mcp.allowed_origins` gets a 403 before authentication. Web clients go in that list (MarketAid:
+     `https://claude.ai` and `https://claude.com`); a request without `Origin` passes.
+   - `Mcp::oauthRoutes(registration: false)` leaves out the package's client registration, for an
+     app that registers clients with its own controller.
+   - A tool that throws answers a tool result with `isError: true` and HTTP 200 (the text is
+     «An internal server error occurred.» unless `APP_DEBUG`); JSON-RPC errors carry their HTTP code
+     (`-32601` → 404, `-32603` → 500, the rest → 400; a hidden tool's «Tool [x] not found.» is a 400).
+   - The OAuth discovery gives the root of the host as `issuer` and `authorization_servers`, and
+     serves `/.well-known/oauth-authorization-server` without a suffix too.
+   - `initialize` no longer accepts protocol `2024-11-05`.
+
 ## Upgrading from 0.7.0
 
 0.8.0 is the sync of MarketAid `origin/master` `6030494a76fd` (2026-12-14). It removes a public

@@ -9,7 +9,7 @@
         "ext-gd": "*",
         "ext-zip": "*",
         "laravel/framework": "^12.0|^13.0",
-        "laravel/mcp": "^0.5.9",
+        "laravel/mcp": "^1.4",
         "maatwebsite/excel": "^3.1|^4.0",
         "symfony/yaml": "^7.0|^8.0"
     },
